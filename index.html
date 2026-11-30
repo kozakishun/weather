@@ -301,8 +301,9 @@
 
   <!-- この先の見通し -->
   <section class="panel tabpane hidden" id="pane-outlook">
-    <h2>この先の見通し（過去の類似年からの推定）</h2>
-    <div class="note">⚠️ これは気象予報ではありません。<strong>今年に似ていた過去の年々が、その先どうなったか</strong>を集計した<strong>推定・参考値</strong>です。実際の営農判断は現地の状況と合わせて最終的にご判断ください。</div>
+    <h2>この先の見通し（直近の傾向と過去の類似年からの推定）</h2>
+    <div class="note">⚠️ これは気象予報ではありません。<strong>直近10年の平均と最近の暖かさ・寒さ</strong>、<strong>今年に似ていた過去の年々がその先どうなったか</strong>から出した<strong>推定・参考値</strong>です。実際の営農判断は気象庁の3か月予報や現地の状況と合わせて最終的にご判断ください。</div>
+    <div id="outlookMonthly" style="margin-top:10px"></div>
     <div class="row" style="margin:10px 0">
       <div class="field">
         <label>参考にする類似年の数</label>
@@ -1226,12 +1227,90 @@ function renderSimilar(){
 }
 
 /* ---------- この先の見通し ---------- */
+/* ---------- 改良版の見通し（2026-11-30 過去30年の答え合わせで採用） ----------
+   推定気温 = 直近10年の同じ時期の平均 ＋ 0.5 × 直前30日の「直近10年平均との差」
+   （12地点×1997〜2026の答え合わせで、類似年の平均より当たりやすかった。降水量はどの方法でも当たらない） */
+const OUT_ALPHA=0.5, OUT_OBS=30, OUT_RECENT=10;
+const _p2=n=>String(n).padStart(2,"0");
+const _fixMD=md=>md==="-02-29"?"-02-28":md;   // 閏日は前日で代用
+const _monCache={}, _skillCache={};
+// 月平均気温（欠測1割以内の月だけ）
+function monthMeans(station){
+  const R=DB.records[station]||{}; const ck=Object.keys(R).length;
+  if(_monCache[station]&&_monCache[station].ck===ck) return _monCache[station].v;
+  const m={}; for(const d in R){ const r=R[d]; if(!r||r.temp==null) continue; const k=d.slice(0,7); const o=m[k]||(m[k]={s:0,n:0}); o.s+=r.temp; o.n++; }
+  const v={}; for(const k in m){ const dim=new Date(Date.UTC(+k.slice(0,4),+k.slice(5,7),0)).getUTCDate(); if(m[k].n>=dim*0.9) v[k]=m[k].s/m[k].n; }
+  _monCache[station]={ck,v}; return v;
+}
+function ymAdd(y,m,n){ m+=n; while(m>12){m-=12;y++;} while(m<1){m+=12;y--;} return [y,m]; }
+// 直近10年の同じ日（前後3日）の平均気温
+function recentDayMean(station,d){
+  const R=DB.records[station]||{}; const y=+d.slice(0,4); let s=0,n=0;
+  for(let o=-3;o<=3;o++){ const dd=addDays(d,o); const yy=+dd.slice(0,4), md=_fixMD(dd.slice(4));
+    for(let k=1;k<=OUT_RECENT;k++){ const r=R[`${yy-k}${md}`]; if(r&&r.temp!=null){ s+=r.temp; n++; } } }
+  return n>=20? s/n : null;
+}
+// endDate までの直前30日が、直近10年の同じ日の平均より何℃高い/低いか
+function recentAnomaly(station,endDate){
+  const R=DB.records[station]||{}; let s=0,n=0;
+  for(let i=0;i<OUT_OBS;i++){ const d=addDays(endDate,-i); const r=R[d]; if(!r||r.temp==null) continue;
+    const y=+d.slice(0,4), md=_fixMD(d.slice(4)); const v=[];
+    for(let k=1;k<=OUT_RECENT;k++){ const rr=R[`${y-k}${md}`]; if(rr&&rr.temp!=null) v.push(rr.temp); }
+    if(v.length>=5){ s+=r.temp-v.reduce((a,b)=>a+b,0)/v.length; n++; } }
+  return n>=OUT_OBS*0.7? s/n : null;
+}
+// 月(y,m)の気温の推定と「高い/並み/低い」（区分の境目は y 年より前の全年の3等分）
+function monthOutlook(y,m,anom,mm){
+  const mk=yy=>`${yy}-${_p2(m)}`;
+  const rec=[]; for(let k=1;k<=OUT_RECENT;k++){ const v=mm[mk(y-k)]; if(v!=null) rec.push(v); }
+  const all=[]; for(const k in mm){ if(k.slice(5,7)===_p2(m)&&+k.slice(0,4)<y) all.push(mm[k]); }
+  if(rec.length<5||all.length<10) return null;
+  all.sort((a,b)=>a-b);
+  const lo=all[Math.floor(all.length/3)], hi=all[Math.floor(all.length*2/3)];
+  const catOf=v=>v<lo?-1:v>hi?1:0;
+  const est=meanOf(rec)+OUT_ALPHA*(anom||0);
+  return {est,lo,hi,cat:catOf(est),catOf,n:all.length};
+}
+// この地点で、この方法が過去にどれくらい当たったか（各月1日時点で1〜3か月目を推定→実際と比較。使うのはその時点より前のデータだけ）
+function outlookSkill(station){
+  const mm=monthMeans(station); const ks=Object.keys(mm).sort(); if(!ks.length) return null;
+  const ck=ks.length+"|"+ks[ks.length-1];
+  if(_skillCache[station]&&_skillCache[station].ck===ck) return _skillCache[station].v;
+  const y0=+ks[0].slice(0,4), y1=+ks[ks.length-1].slice(0,4), h=[0,0,0], n=[0,0,0];
+  for(let Y=y0+10;Y<=y1;Y++) for(let M=1;M<=12;M++){
+    const an=recentAnomaly(station,addDays(`${Y}-${_p2(M)}-01`,-1)); if(an==null) continue;
+    for(let j=0;j<3;j++){ const [yy,m2]=ymAdd(Y,M,j); const act=mm[`${yy}-${_p2(m2)}`]; if(act==null) continue;
+      const o=monthOutlook(yy,m2,an,mm); if(!o) continue; n[j]++; if(o.cat===o.catOf(act)) h[j]++; } }
+  const v=n.map((x,i)=>x>=20?{rate:h[i]/x,n:x}:null);
+  _skillCache[station]={ck,v}; return v;
+}
+const CAT_LBL={"1":"高い","0":"並み","-1":"低い"}, CAT_STY={"1":"color:#b91c1c;font-weight:700","0":"color:#374151;font-weight:700","-1":"color:#1d4ed8;font-weight:700"};
+function renderOutlookMonthly(station,lastDate){
+  const el=document.getElementById("outlookMonthly"); if(!el) return;
+  const mm=monthMeans(station), anom=recentAnomaly(station,lastDate), skill=outlookSkill(station)||[];
+  const nx=addDays(lastDate,1); let y=+nx.slice(0,4), m=+nx.slice(5,7); if(+nx.slice(8,10)!==1) [y,m]=ymAdd(y,m,1);
+  const rows=[];
+  for(let j=0;j<3;j++){ const [yy,m2]=ymAdd(y,m,j); const o=monthOutlook(yy,m2,anom,mm); const sk=skill[j];
+    rows.push(`<tr><td style="text-align:left">${yy}年${m2}月 <span class="hint">（${j+1}か月目）</span></td>
+      <td>${o?fmt(o.est,1)+"℃":"–"}</td><td>${o?fmt(o.lo,1)+"〜"+fmt(o.hi,1)+"℃":"–"}</td>
+      <td style="text-align:center;${o?CAT_STY[o.cat]:""}">${o?CAT_LBL[o.cat]:"–"}</td>
+      <td>${sk?Math.round(sk.rate*100)+"%":"–"}</td></tr>`); }
+  el.innerHTML=`<div class="insight"><div class="ttl">📅 月ごとの気温の見通し（${jpDate(lastDate,true)}までのデータから）</div>
+    <div class="scroll"><table><thead><tr><th style="text-align:left">月</th><th>推定の月平均気温</th><th>「並み」の範囲</th><th style="text-align:center">見込み</th><th>過去の的中率</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>
+    <ul style="margin-top:8px">
+      <li>直前${OUT_OBS}日の気温は、直近${OUT_RECENT}年の同じ時期の平均より <b>${anom==null?"–":sgn(anom,1)+"℃"}</b>。推定は「直近${OUT_RECENT}年の平均 ＋ その差の半分」です（暖かさ・寒さはある程度続くため）。</li>
+      <li>「並み」の範囲は、過去の同じ月を低い順に3等分した真ん中です。<b>過去の的中率</b>はこの地点でこの方法を過去に当てはめたときに「高い/並み/低い」が当たった割合で、<b>でたらめでも33%</b>は当たります。</li>
+      <li class="muted">降水量は過去の答え合わせでどの方法も当たらなかったため、月ごとの見通しは出していません（平年値を目安にしてください）。気象庁の「3か月予報」も合わせて確認してください。</li>
+    </ul></div>`;
+}
+
 function renderOutlook(){
   const station=UI.station; if(!station) return;
   const wTemp=parseFloat(document.getElementById("wTemp").value)||0.85;
   const nAnalog=Math.max(1,parseInt(document.getElementById("nAnalog").value)||3);
   const ahead=UI.ahead;
   const startMMDD=mmdd(UI.startDate);
+  { const lastData=Object.keys(DB.records[station]||{}).sort().pop(); if(lastData) renderOutlookMonthly(station,lastData); }
   const sim=computeSimilarity(station,startMMDD,wTemp);
   const kpi=document.getElementById("outlookKpi");
   const noteEl=document.getElementById("outlookNote");
@@ -1262,13 +1341,17 @@ function renderOutlook(){
   // 先の降水量合計（類似年平均）
   const precipTotals=aheadArrs.map(arr=>{ let s=0,c=0; for(let off=elapsed+1;off<total;off++){ if(arr[off]&&arr[off].precip!=null){s+=arr[off].precip;c++;} } return c? s:null; }).filter(v=>v!=null);
   const avgPrecipAhead= precipTotals.length? precipTotals.reduce((a,b)=>a+b,0)/precipTotals.length:null;
-  // 先の平均気温（類似年平均）
-  const avgTempAhead= meanPts.length? meanPts.reduce((a,b)=>a+b[1],0)/meanPts.length:null;
-  const projCumEnd= cumProjPts.length? cumProjPts[cumProjPts.length-1][1]:curCum;
+  // 先の気温の推定（改良版: 直近10年平均＋0.5×直前30日の差）。作れないときは類似年の平均
+  const obsEnd=curArr[elapsed].date, anomNow=recentAnomaly(station,obsEnd);
+  const impPts=[]; let accI=curCum;
+  for(let off=elapsed+1;off<total;off++){ const rm=recentDayMean(station,addDays(`${sim.curYear}-${startMMDD}`,off)); if(rm==null) continue; const v=rm+OUT_ALPHA*(anomNow||0); impPts.push([off,v]); accI+=v; }
+  const useImp=impPts.length>=(total-elapsed-1)*0.9;
+  const avgTempAhead= useImp? meanOf(impPts.map(p=>p[1])) : (meanPts.length? meanPts.reduce((a,b)=>a+b[1],0)/meanPts.length:null);
+  const projCumEnd= useImp? accI : (cumProjPts.length? cumProjPts[cumProjPts.length-1][1]:curCum);
 
   kpi.innerHTML=`
     <div class="box"><div class="l">今後${ahead}日の平均気温（推定）</div><div class="v">${fmt(avgTempAhead,1)} <span class="u">℃</span></div></div>
-    <div class="box"><div class="l">今後${ahead}日の降水量合計（推定）</div><div class="v">${fmt(avgPrecipAhead,0)} <span class="u">mm</span></div></div>
+    <div class="box"><div class="l">今後${ahead}日の降水量合計（参考：類似年の平均・当たりにくい）</div><div class="v">${fmt(avgPrecipAhead,0)} <span class="u">mm</span></div></div>
     <div class="box"><div class="l">${ahead}日後の積算温度（推定）</div><div class="v">${fmt(projCumEnd,0)} <span class="u">℃・日</span></div></div>`;
 
   // 自動コメント（平年との比較・確からしさ）
@@ -1276,7 +1359,9 @@ function renderOutlook(){
     const lastDate=curArr[elapsed].date, nT=[], nP=[], it=[];
     for(let k=1;k<=ahead;k++){ const d=addDays(lastDate,k); nT.push(normalOf(station,d,"temp")); nP.push(normalOf(station,d,"precip")); }
     const nm=meanOf(nT), np=sumOf(nP);
-    it.push({t:`🗓 ${jpDate(lastDate,true)}（データの最終日）から先の${ahead}日間を、似ている過去${analogs.length}年（${analogs.map(r=>r.y).join("・")}年）の実績から推定しています。`});
+    it.push({t: useImp
+      ? `🗓 ${jpDate(lastDate,true)}（データの最終日）から先の${ahead}日間の気温は、直近${OUT_RECENT}年の平均に、直前${OUT_OBS}日の暖かさ・寒さ（${anomNow==null?"–":sgn(anomNow,1)+"℃"}）の半分を足して推定しています。降水量・霜・猛暑・品質の項目は、似ている過去${analogs.length}年（${analogs.map(r=>r.y).join("・")}年）の実績からの参考です。`
+      : `🗓 ${jpDate(lastDate,true)}（データの最終日）から先の${ahead}日間を、似ている過去${analogs.length}年（${analogs.map(r=>r.y).join("・")}年）の実績から推定しています。`});
     if(avgTempAhead!=null&&nm!=null){ const d=avgTempAhead-nm;
       it.push({t:`🌡 平均気温は推定 <b>${fmt(avgTempAhead,1)}℃</b>、平年（${fmt(nm,1)}℃）より <b>${sgn(d,1)}℃</b> → ${d>=0.5?"平年より暑め":d<=-0.5?"平年より涼しめ":"ほぼ平年並み"}の見込みです。`, lv:Math.abs(d)>=1?"warn":""}); }
     if(avgPrecipAhead!=null&&np){ const r=avgPrecipAhead/np*100;
@@ -1299,16 +1384,17 @@ function renderOutlook(){
   // 気温チャート（実績＋推定平均＋レンジ帯）
   const series=[
     {name:`${sim.curYear}年 実績`,color:CUR_COLOR,width:3,pts:actualTemp},
-    {name:"推定（類似年の平均）",color:"#2563eb",width:2,dash:true,pts:meanPts},
+    {name:"参考（類似年の平均）",color:"#93c5fd",width:1.5,dash:true,pts:meanPts},
   ];
+  if(useImp) series.push({name:"推定（直近10年＋最近の傾向）",color:"#16a34a",width:2.5,dash:true,pts:impPts});
   drawChart(document.getElementById("outlookChart"),{
-    series, band: meanPts.length?{color:"rgba(37,99,235,.12)",upper:upPts,lower:lowPts}:null,
+    series, band: meanPts.length?{color:"rgba(37,99,235,.10)",upper:upPts,lower:lowPts}:null,
     xLabel:"開始日からの経過日数",yLabel:"日平均気温(℃)",xFmt:x=>x+"日",yFmt:y=>fmt(y,0),
-    legendItems:[{name:`${sim.curYear}年 実績`,color:CUR_COLOR},{name:"推定(類似年の平均)",color:"#2563eb"},{name:"推定の範囲(最小〜最大)",color:"rgba(37,99,235,.35)"}]
+    legendItems:[{name:`${sim.curYear}年 実績`,color:CUR_COLOR},...(useImp?[{name:"推定(直近10年＋最近の傾向)",color:"#16a34a"}]:[]),{name:"参考(類似年の平均)",color:"#93c5fd"},{name:"類似年の範囲(最小〜最大)",color:"rgba(37,99,235,.35)"}]
   });
   attachHover(document.getElementById("outlookChart"), x=>`${x}日目（${mmdd(addDays(UI.startDate,x))}頃）`);
 
-  noteEl.innerHTML=`参考にした類似年：${analogs.map(r=>`<span class="badge">${r.y}年</span>`).join("")} ／ 帯は類似年の最小〜最大の範囲です。これらはあくまで<strong>過去の似た年からの推定</strong>で、実際の天候を保証するものではありません。`;
+  noteEl.innerHTML=`参考にした類似年：${analogs.map(r=>`<span class="badge">${r.y}年</span>`).join("")} ／ 緑の破線が気温の推定、水色の破線と帯は類似年の平均と最小〜最大の範囲（参考）です。過去30年の答え合わせでは、類似年の平均より緑の推定のほうが当たりやすい結果でした。どちらも<strong>過去データからの推定</strong>で、実際の天候を保証するものではありません。`;
 }
 
 /* ---------- 月別サマリー・ヒートマップ ---------- */
