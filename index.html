@@ -197,7 +197,24 @@
       <button class="btn ghost sm" id="stLinkBtn">🔗 この地点の組み合わせのリンクをコピー</button>
       <span class="hint" id="stLinkMsg"></span>
     </div>
-    <div class="hint" style="margin-top:8px">選んだ地点はこの端末に保存されます。一覧にない地点（「未登録」）は、管理者に追加を依頼してください。位置情報はこの端末の中だけで使い、送信しません。</div>
+    <div class="hint" style="margin-top:8px">選んだ地点はこの端末に保存されます。一覧にない地点（「未登録」）は、管理者に追加を依頼してください。近い地点を探すときの位置情報は、この端末の中だけで使い、送信しません。</div>
+
+    <details id="vsBox" style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px">
+      <summary style="font-weight:700">📐 標高で補正した地点を作る（圃場が観測地点より高い・低いとき）</summary>
+      <div class="hint" style="margin:6px 0">気温は標高が100m上がるごとに約0.6℃下がります。元の地点の<b>気温（平均・最高・最低）だけ</b>を、圃場の標高に合わせて補正します（雨・日照はそのまま）。谷に冷気がたまるなど、地形のくせまでは反映されません。</div>
+      <div class="row">
+        <div class="field"><label>元にする地点</label><select id="vsBase"></select></div>
+        <div class="field"><label>圃場の標高(m)</label><input type="number" id="vsElev" step="10" style="width:100px" placeholder="例：650"></div>
+        <div class="field"><label>名前</label><input type="text" id="vsName" style="width:170px" placeholder="例：利根町"></div>
+      </div>
+      <div class="presetrow" style="margin-top:8px">
+        <button class="btn ghost sm" id="vsGeoBtn">📍 現在地の標高を調べる</button>
+        <button class="btn sm" id="vsAddBtn">＋ この補正地点を作る</button>
+        <span class="hint" id="vsMsg"></span>
+      </div>
+      <div class="hint" style="margin-top:4px">※「現在地の標高を調べる」は、現在地の緯度・経度を国土地理院の標高サービスに送って標高を取得します（それ以外の情報は送りません）。</div>
+      <div id="vsList" style="margin-top:8px"></div>
+    </details>
   </div>
 
   <!-- 表示年フィルタ（積算タブ用） -->
@@ -753,7 +770,7 @@ function initControls(){
   // データ範囲表示
   const rng=document.getElementById("dataRange");
   if(UI.loading) rng.textContent="データを読み込んでいます…";
-  else if(UI.station&&DB.records[UI.station]){ const mm=dataMinMax(UI.station); rng.textContent=mm?`${UI.station}：${mm.min} 〜 ${mm.max}`:"（この地点のデータなし）"; }
+  else if(UI.station&&DB.records[UI.station]){ const mm=dataMinMax(UI.station), vr=regByLabel[UI.station]; rng.textContent=(mm?`${UI.station}：${mm.min} 〜 ${mm.max}`:"（この地点のデータなし）")+(vr&&vr.virtual?` ／ 📐 ${vsDesc(vr)}`:""); }
   else rng.textContent="データ未読込";
   // 年フィルタUIの表示可否（積算タブのみ）
   document.getElementById("yearField").style.display=(UI.tab==="temp"||UI.tab==="rain")?"flex":"none";
@@ -1749,6 +1766,8 @@ function wire(){
   document.getElementById("geoBtn").onclick=()=>findNearby();
   document.getElementById("stSearch").oninput=()=>renderStPanel();
   document.getElementById("stLinkBtn").onclick=()=>copyStationLink();
+  document.getElementById("vsAddBtn").onclick=()=>addVirtualStation();
+  document.getElementById("vsGeoBtn").onclick=()=>vsGeo();
   if(!ST) document.getElementById("stBtn").style.display="none";
   document.getElementById("startMonth").onchange=e=>{ UI.startMM=e.target.value; fillDaySelect(); renderAll(); };
   document.getElementById("startDay").onchange=e=>{ UI.startDay=e.target.value; renderAll(); };
@@ -1819,17 +1838,103 @@ function saveMyStations(){ try{ localStorage.setItem(MYST_KEY,JSON.stringify(UI.
 function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement("script"); s.src=src; s.onload=res; s.onerror=()=>rej(new Error(src)); document.head.appendChild(s); }); }
 // 選んだ地点のデータを読み込んで表示用DBに合流（保存はしない）
 async function ensureLoaded(labels){
-  const todo=labels.map(l=>regByLabel[l]).filter(r=>r&&r.last&&!LOADED.has(r.block));
-  if(!todo.length) return;
-  UI.loading=true; initControls();
-  await Promise.all(todo.map(async r=>{
+  const want=labels.map(l=>regByLabel[l]).filter(Boolean);
+  // 補正地点は「元の地点」のデータを読み込んでから作る
+  const need=[...new Set([...want.filter(r=>!r.virtual).map(r=>r.label), ...want.filter(r=>r.virtual).map(r=>r.base)])];
+  const todo=need.map(l=>regByLabel[l]).filter(r=>r&&r.last&&!LOADED.has(r.block));
+  if(todo.length){
+    UI.loading=true; initControls();
+    await Promise.all(todo.map(async r=>{
+      try{
+        await loadScript(`data/${r.block}.js?v=${encodeURIComponent(ST.generatedAt)}`);
+        const d=(window.WEATHER_DATA||{})[r.block];
+        if(d){ mergeParsed(DB,{stations:[r.label],records:{[r.label]:d.records},normals:{[r.label]:d.normals||{}}},"自動取得（気象庁HP）"); LOADED.add(r.block); delete window.WEATHER_DATA[r.block]; }
+      }catch(e){ if(!LOAD_ERR.includes(r.label)) LOAD_ERR.push(r.label); }
+    }));
+    UI.loading=false;
+  }
+  want.filter(r=>r.virtual&&!LOADED.has(r.block)).forEach(buildVirtual);
+}
+
+/* ---------- 標高で補正した地点（端末ごとに保存。リンクの ?vs=名前~元の地点~標高 でも作れる） ---------- */
+const VS_KEY="weatherVirtualStations:v1", LAPSE=0.6; // 気温減率：100mあたり0.6℃
+let VSTATIONS=[];
+function saveVS(){ try{ localStorage.setItem(VS_KEY,JSON.stringify(VSTATIONS)); }catch(e){} }
+function registerVS(v){
+  const b=regByLabel[v.base]; if(!b||b.virtual) return false;
+  if(regByLabel[v.label]&&!regByLabel[v.label].virtual) return false; // 実在の地点名とは重ねない
+  const delta=-LAPSE*(v.elev-(b.height||0))/100;
+  const r={label:v.label, name:v.label, pref:`${v.base}を標高補正`, block:"v:"+v.label, type:"v", lat:b.lat, lon:b.lon, height:v.elev,
+    first:b.first, last:b.last, virtual:true, base:v.base, baseHeight:b.height, delta};
+  const i=REG.findIndex(x=>x.label===v.label); if(i>=0) REG[i]=r; else REG.push(r);
+  regByLabel[v.label]=r; return true;
+}
+function loadVS(){
+  try{ VSTATIONS=JSON.parse(localStorage.getItem(VS_KEY)||"[]"); }catch(e){ VSTATIONS=[]; }
+  const q=new URLSearchParams(location.search).get("vs");
+  if(q){ q.split(",").forEach(s=>{ const [label,base,elev]=s.split("~").map(x=>(x||"").trim());
+    if(label&&base&&elev!==""&&!isNaN(+elev)){ VSTATIONS=VSTATIONS.filter(v=>v.label!==label); VSTATIONS.push({label,base,elev:+elev}); } }); saveVS(); }
+  VSTATIONS=VSTATIONS.filter(registerVS);
+}
+// 元の地点のデータから、気温（平均・最高・最低）だけ標高差で補正したデータを作る（平年値も同じく補正）
+function buildVirtual(r){
+  const src=DB.records[r.base]; if(!src) return false;
+  const ns=DB.normals[r.base]||{};
+  const adj=o=>{ const x={...o}; ["temp","tmax","tmin"].forEach(k=>{ if(x[k]!=null) x[k]=Math.round((x[k]+r.delta)*10)/10; }); return x; };
+  const rec={}; for(const d in src) rec[d]=adj(src[d]);
+  const nor={}; for(const md in ns) nor[md]=adj(ns[md]);
+  DB.records[r.label]=rec; DB.normals[r.label]=nor;
+  if(!DB.stations.includes(r.label)) DB.stations.push(r.label);
+  LOADED.add(r.block); return true;
+}
+function vsDesc(r){ return `${r.base}（${Math.round(r.baseHeight)}m）の気温を標高${Math.round(r.height)}mに補正（${r.delta>=0?"+":""}${fmt(r.delta,1)}℃）`; }
+async function addVirtualStation(){
+  const base=document.getElementById("vsBase").value, elev=parseFloat(document.getElementById("vsElev").value);
+  let label=(document.getElementById("vsName").value||"").trim().replace(/[,~?&#]/g,"");
+  const msg=document.getElementById("vsMsg");
+  if(!base||isNaN(elev)){ msg.textContent="元にする地点と標高を入れてください。"; return; }
+  if(!label) label=`${base}補正${Math.round(elev)}m`;
+  if(regByLabel[label]&&!regByLabel[label].virtual){ msg.textContent="観測地点と同じ名前は使えません。別の名前にしてください。"; return; }
+  VSTATIONS=VSTATIONS.filter(v=>v.label!==label); const v={label,base,elev}; VSTATIONS.push(v); saveVS();
+  registerVS(v); LOADED.delete("v:"+label); delete DB.records[label];
+  if(!UI.myStations.includes(label)){ UI.myStations.push(label); saveMyStations(); }
+  await ensureLoaded([label]); UI.station=label;
+  msg.textContent=`「${label}」を作りました。`; renderAll(); renderStPanel();
+}
+function removeVirtualStation(label){
+  if(!confirm(`補正地点「${label}」を削除しますか？（元の地点のデータは消えません）`)) return;
+  VSTATIONS=VSTATIONS.filter(v=>v.label!==label); saveVS();
+  const i=REG.findIndex(x=>x.label===label); if(i>=0) REG.splice(i,1); delete regByLabel[label];
+  delete DB.records[label]; delete DB.normals[label]; DB.stations=DB.stations.filter(s=>s!==label); LOADED.delete("v:"+label);
+  UI.myStations=UI.myStations.filter(l=>l!==label); if(!UI.myStations.length) UI.myStations=[REG.find(r=>!r.virtual&&r.last).label]; saveMyStations();
+  if(UI.station===label) UI.station=null; renderAll(); renderStPanel();
+}
+function vsGeo(){
+  const msg=document.getElementById("vsMsg");
+  if(!navigator.geolocation){ msg.textContent="この端末では位置情報を使えません。標高を直接入れてください。"; return; }
+  msg.textContent="現在地の標高を調べています…";
+  navigator.geolocation.getCurrentPosition(async pos=>{
+    const lat=pos.coords.latitude.toFixed(5), lon=pos.coords.longitude.toFixed(5);
     try{
-      await loadScript(`data/${r.block}.js?v=${encodeURIComponent(ST.generatedAt)}`);
-      const d=(window.WEATHER_DATA||{})[r.block];
-      if(d){ mergeParsed(DB,{stations:[r.label],records:{[r.label]:d.records},normals:{[r.label]:d.normals||{}}},"自動取得（気象庁HP）"); LOADED.add(r.block); delete window.WEATHER_DATA[r.block]; }
-    }catch(e){ if(!LOAD_ERR.includes(r.label)) LOAD_ERR.push(r.label); }
-  }));
-  UI.loading=false;
+      const res=await fetch(`https://cyberjapandata2.gsi.go.jp/general/dem/scripts/getelevation.php?lon=${lon}&lat=${lat}&outtype=JSON`);
+      const j=await res.json(); const e=parseFloat(j.elevation);
+      if(isNaN(e)) throw new Error("標高が取得できない場所です");
+      document.getElementById("vsElev").value=Math.round(e);
+      // 元にする地点は、標高データのある登録地点のうち一番近いものを提案
+      const me={lat:+lat,lon:+lon}; const near=REG.filter(r=>!r.virtual&&r.last).map(r=>({r,d:kmBetween(me,r)})).sort((a,b)=>a.d-b.d)[0];
+      if(near) document.getElementById("vsBase").value=near.r.label;
+      msg.textContent=`現在地の標高は約${Math.round(e)}mです（国土地理院）。${near?`近い観測地点：${near.r.label}（約${near.d.toFixed(0)}km）`:""}`;
+    }catch(err){ msg.textContent="標高を取得できませんでした（"+err.message+"）。標高を直接入れてください。"; }
+  }, err=>{ msg.textContent=err.code===1?"位置情報の利用が許可されていません。標高を直接入れてください。":"現在地を取得できませんでした。"; }, {timeout:10000, maximumAge:600000});
+}
+function renderVSBox(){
+  const sel=document.getElementById("vsBase"); const cur=sel.value;
+  sel.innerHTML=REG.filter(r=>!r.virtual&&r.last).map(r=>`<option value="${r.label}">${r.label}（${r.pref}・${Math.round(r.height)}m）</option>`).join("");
+  if(cur) sel.value=cur; else if(UI.station&&regByLabel[UI.station]&&!regByLabel[UI.station].virtual) sel.value=UI.station;
+  const list=document.getElementById("vsList");
+  const vs=REG.filter(r=>r.virtual);
+  list.innerHTML=vs.length? `<div class="hint">作成済みの補正地点：</div>`+vs.map(r=>`<div style="font-size:12.5px;margin:3px 0">📐 <b>${r.label}</b>：${vsDesc(r)} <button data-vsdel="${r.label}" class="btn ghost sm" style="padding:1px 7px">削除</button></div>`).join("") : "";
+  list.querySelectorAll("[data-vsdel]").forEach(b=>b.onclick=()=>removeVirtualStation(b.dataset.vsdel));
 }
 // 旧形式（weather_data.js）がある古い環境向けの互換処理
 if(window.WEATHER_AUTO){ const A=window.WEATHER_AUTO; try{ mergeParsed(DB,{stations:A.stations,records:A.records,normals:A.normals||{}},"自動取得（気象庁HP）"); }catch(e){} }
@@ -1871,6 +1976,7 @@ function renderStPanel(){
       +(un.length?`<div class="hint" style="margin-top:6px">未登録（追加は管理者に依頼）：${un.map(m=>`${m.label}（${m.pref}）`).join("、")}</div>`:"");
   }
   bindAddButtons(sr);
+  renderVSBox();
 }
 function findNearby(){
   const out=document.getElementById("geoResult");
@@ -1878,7 +1984,7 @@ function findNearby(){
   out.innerHTML=`<div class="hint">現在地を確認しています…（位置情報の利用を許可してください）</div>`;
   navigator.geolocation.getCurrentPosition(pos=>{
     const me={lat:pos.coords.latitude,lon:pos.coords.longitude};
-    const near=REG.map(r=>({r,d:kmBetween(me,r)})).sort((a,b)=>a.d-b.d).slice(0,5);
+    const near=REG.filter(r=>!r.virtual).map(r=>({r,d:kmBetween(me,r)})).sort((a,b)=>a.d-b.d).slice(0,5);
     const mNear=MASTER.map(m=>({m,d:kmBetween(me,m)})).sort((a,b)=>a.d-b.d)[0];
     let note="";
     if(mNear&&!regByLabel[mNear.m.label]&&near.length&&mNear.d<near[0].d-5)
@@ -1890,7 +1996,8 @@ function findNearby(){
   }, {enableHighAccuracy:false, timeout:10000, maximumAge:600000});
 }
 function copyStationLink(){
-  const url=location.href.split(/[?#]/)[0]+"?st="+UI.myStations.map(encodeURIComponent).join(",");
+  const vs=UI.myStations.map(l=>regByLabel[l]).filter(r=>r&&r.virtual).map(r=>encodeURIComponent(`${r.label}~${r.base}~${Math.round(r.height)}`));
+  const url=location.href.split(/[?#]/)[0]+"?st="+UI.myStations.map(encodeURIComponent).join(",")+(vs.length?"&vs="+vs.join(","):"");
   const msg=document.getElementById("stLinkMsg");
   const done=()=>{ msg.textContent="コピーしました。LINEなどに貼り付けて送れます。"; };
   if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(url).then(done,()=>{ prompt("このリンクをコピーしてください",url); });
@@ -1904,11 +2011,11 @@ function renderAutoStatus(){
   if(!gen){ el.innerHTML=`<div class="hint">🔄 自動取得：${isWeb?"地点一覧（stations.js）を読み込めませんでした。時間をおいて開き直してください。":"未設定です（HTMLと同じフォルダに stations.js がありません）。「気象データ自動取得」フォルダの「今すぐ取得.bat」を実行すると作成されます。"}</div>`; return; }
   const g=new Date(gen), age=Math.floor((Date.now()-g)/86400000), warn=age>=2;
   const stop=isWeb?"自動更新が止まっている可能性があります（管理者：GitHubの「Actions」を確認してください）":"PCが起動していなかったか、自動取得が止まっている可能性があります。「今すぐ取得.bat」を実行してください";
-  const pending=REG.filter(r=>!r.last).map(r=>r.label);
+  const pending=REG.filter(r=>!r.last&&!r.virtual).map(r=>r.label);
   el.innerHTML=`<div class="${warn||LOAD_ERR.length?"note":"insight"}" style="margin:0">
     <div class="ttl">🔄 気象庁から自動取得したデータを使っています</div>
     <div style="font-size:13px">最終取得：${g.toLocaleString("ja-JP")}${warn?`（<b>${age}日前</b>から更新されていません。${stop}）`:""}<br>
-    登録地点：${REG.length}地点${pending.length?`（うち準備中：${pending.join("・")}。過去30年分を順に取得中です）`:""}／表示中：${UI.myStations.join("・")}${LOAD_ERR.length?`<br>⚠ 読み込めなかった地点：${LOAD_ERR.join("・")}`:""}<br>
+    登録地点：${REG.filter(r=>!r.virtual).length}地点${pending.length?`（うち準備中：${pending.join("・")}。過去30年分を順に取得中です）`:""}／表示中：${UI.myStations.join("・")}${LOAD_ERR.length?`<br>⚠ 読み込めなかった地点：${LOAD_ERR.join("・")}`:""}<br>
     出典：${(ST&&ST.source)||"気象庁ホームページ"}（このツールで加工して作成）<br>
     <span class="hint">※ ${isWeb?"毎朝9時ごろに自動で更新されます。ページを開き直すと最新になります。":"HTMLを開き直すと最新の取得データが反映されます。CSVの手動投入も引き続き使えます。"}地点は上の「地点の追加・変更」（各タブ）で変えられます。</span></div></div>`;
 }
@@ -1926,6 +2033,7 @@ document.getElementById("reloadBtn").onclick=reloadLatest;
 // しばらくぶりに画面に戻ってきたら（30分以上）自動で最新を読み直す
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&Date.now()-PAGE_LOADED_AT>30*60*1000) reloadLatest(); });
 window.addEventListener("pageshow",e=>{ if(e.persisted&&Date.now()-PAGE_LOADED_AT>30*60*1000) reloadLatest(); });
+loadVS();
 initMyStations();
 wire();
 switchTab("temp"); // 開いたときは積算温度タブ（データ管理は一番後ろ）
