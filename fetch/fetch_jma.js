@@ -17,7 +17,7 @@ const path = require("path");
 
 const START_YEAR = +process.env.START_YEAR || 1996; // 新しい地点の取得開始年（約30年分。テスト時のみ環境変数で変更）
 const REFETCH_MONTHS = 2;         // 毎回取り直す直近の月数（速報値の修正を反映）
-const MAX_BACKFILL = 3;           // 1回の実行で過去30年分を取り込む新しい地点の数（気象庁サーバーへの負荷配慮）
+const MAX_BACKFILL = +process.env.MAX_BACKFILL || 3; // 1回の実行で過去30年分を取り込む地点の数（気象庁サーバーへの負荷配慮）
 const WAIT_MS = 1000;             // アクセス間隔
 const BASE = "https://www.data.jma.go.jp/stats/etrn/view";
 const DIR = __dirname;
@@ -58,15 +58,18 @@ function cellNum(s, isPrecip) {
 }
 const rowCells = (row) => [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]);
 
-// 日別値ページの解析（列位置は見出しの colgroup から算出。アメダス/気象台どちらにも対応）
+// 日別値ページの解析（列位置は表の1段目の見出しから算出。アメダス/気象台どちらにも対応）
+//   1段目の見出し: 日 / 降水量 / 気温 / 湿度 / 風向・風速 / 日照 / 雪 …（colspan の無い見出しは1列）
 function parseDaily(html, y, m) {
-  const groups = [...html.matchAll(/<th[^>]*colspan="(\d+)"[^>]*scope="colgroup"[^>]*>([^<]*)/g)];
-  let col = 1, pCol = null, tCol = null;
-  for (const g of groups) {
-    const name = g[2].trim(), span = +g[1];
+  const tStart = html.search(/<table[^>]*id=['"]tablefix1['"]/);
+  const head = tStart >= 0 ? html.slice(tStart) : html;
+  const firstRow = (head.match(/<tr[^>]*>([\s\S]*?)<\/tr>/) || [, ""])[1];
+  let col = 0, pCol = null, tCol = null, sCol = null;
+  for (const t of firstRow.matchAll(/<th([^>]*)>([^<]*)/g)) {
+    const name = t[2].trim(), span = +((t[1].match(/colspan="(\d+)"/) || [, 1])[1]);
     if (name.startsWith("降水量") && pCol == null) pCol = col;
     if (name.startsWith("気温") && tCol == null) tCol = col;
-    if (pCol != null && tCol != null) break;
+    if (name.startsWith("日照") && sCol == null) sCol = col;
     col += span;
   }
   if (pCol == null || tCol == null) throw new Error("見出し（降水量/気温）が見つかりません");
@@ -76,7 +79,7 @@ function parseDaily(html, y, m) {
     const c = rowCells(row.split("</tr>")[0]);
     const day = parseInt(String(c[0]).replace(/<[^>]*>/g, ""), 10);
     if (!day) continue;
-    const rec = { precip: cellNum(c[pCol], true), temp: cellNum(c[tCol]), tmax: cellNum(c[tCol + 1]), tmin: cellNum(c[tCol + 2]) };
+    const rec = { precip: cellNum(c[pCol], true), temp: cellNum(c[tCol]), tmax: cellNum(c[tCol + 1]), tmin: cellNum(c[tCol + 2]), sun: sCol != null ? cellNum(c[sCol]) : null };
     if (rec.precip == null && rec.temp == null && rec.tmax == null && rec.tmin == null) continue;
     out[`${y}-${pad(m)}-${pad(day)}`] = rec;
   }
@@ -96,6 +99,7 @@ function parseNormals(html, m) {
     else if (h === "平均気温") order.push("temp");
     else if (h === "日最高気温" || h === "最高気温") order.push("tmax");
     else if (h === "日最低気温" || h === "最低気温") order.push("tmin");
+    else if (h === "日照時間") order.push("sun");
     else order.push(null);
   }
   const out = {};
@@ -180,10 +184,17 @@ async function main() {
     }
     const dates = Object.keys(s.records).sort();
     let added = 0;
-    if (dates.length) {
+    // 日照時間を取る前の古いデータ（最初の日に sun の項目が無い）は、過去分を取り直す
+    const needSun = dates.length > 0 && !Object.prototype.hasOwnProperty.call(s.records[dates[0]], "sun");
+    if (dates.length && needSun && backfilled < MAX_BACKFILL) {
+      log(`${st.label}: 日照時間を追加するため ${START_YEAR}年から取り直します（数分かかります）`);
+      added = await fetchMonths(st, s, START_YEAR, 1, today, now, counter);
+      backfilled++;
+    } else if (dates.length) {
       const last = dates[dates.length - 1];
       const d = new Date(+last.slice(0, 4), +last.slice(5, 7) - 1 - (REFETCH_MONTHS - 1), 1);
       added = await fetchMonths(st, s, d.getFullYear(), d.getMonth() + 1, today, now, counter);
+      if (needSun) log(`${st.label}: 日照時間の過去分は次回以降に取得します`);
     } else if (backfilled < MAX_BACKFILL) {
       log(`${st.label}: 新しい地点のため ${START_YEAR}年から取得します（数分かかります）`);
       added = await fetchMonths(st, s, START_YEAR, 1, today, now, counter);
@@ -191,7 +202,8 @@ async function main() {
     } else {
       log(`${st.label}: 準備中（次回以降に過去データを取得します）`);
     }
-    if (Object.keys(s.records).length && (FORCE_NORMALS || Object.keys(s.normals).length < 360)) {
+    const normalsNeedSun = !Object.prototype.hasOwnProperty.call(s.normals["01-01"] || {}, "sun");
+    if (Object.keys(s.records).length && (FORCE_NORMALS || Object.keys(s.normals).length < 360 || normalsNeedSun)) {
       const page = st.type === "s" ? "nml_sfc_d.php" : "nml_amd_d.php";
       for (let mm = 1; mm <= 12; mm++) {
         const url = `${BASE}/${page}?prec_no=${st.prec}&block_no=${st.block}&year=&month=${mm}&day=&view=`;

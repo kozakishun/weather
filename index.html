@@ -338,6 +338,7 @@
           <button data-m="tmax">最高気温</button>
           <button data-m="tmin">最低気温</button>
           <button data-m="rain">降水量</button>
+          <button data-m="sun">日照時間</button>
         </div>
       </div>
       <div class="field">
@@ -369,6 +370,7 @@
           <button data-m="temp">日平均気温</button>
           <button data-m="tmax">最高気温</button>
           <button data-m="rain">積算降水量</button>
+          <button data-m="sun">積算日照</button>
         </div>
       </div>
     </div>
@@ -406,7 +408,7 @@ function fmt(n,dec=1){ return (n==null||isNaN(n))?"–":Number(n).toLocaleString
 /* ---------- 保存層（ここだけ触ればIndexedDB等へ差し替え可能） ---------- */
 function emptyDB(){ return {stations:[], records:{}, normals:{}, updatedAt:null, sources:[]}; }
 // 保存時は容量節約のため日別値を配列 [平均気温, 降水量, 最高気温, 最低気温] に圧縮（fmt:2）
-const REC_KEYS=["temp","precip","tmax","tmin"];
+const REC_KEYS=["temp","precip","tmax","tmin","sun"];
 function loadDB(){
   try{ const raw=localStorage.getItem(LS_KEY); if(!raw) return emptyDB();
     const db=JSON.parse(raw); db.records=db.records||{}; db.normals=db.normals||{}; db.stations=db.stations||[]; db.sources=db.sources||[];
@@ -530,7 +532,7 @@ function seasonArray(station, year, startMMDD, horizon){
   for(let n=0;n<horizon;n++){
     const date=addDays(start,n);
     const r=recs[date];
-    out.push(r? {date, temp:r.temp??null, precip:r.precip??null, tmax:r.tmax??null, tmin:r.tmin??null} : {date, temp:null, precip:null, tmax:null, tmin:null});
+    out.push(r? {date, temp:r.temp??null, precip:r.precip??null, tmax:r.tmax??null, tmin:r.tmin??null, sun:r.sun??null} : {date, temp:null, precip:null, tmax:null, tmin:null, sun:null});
   }
   return out;
 }
@@ -874,9 +876,12 @@ function winStats(arr,i0,i1,station){
     nRain:sumOf(seg.map(r=>normalOf(station,r.date,"precip"))),
     rainDays:cnt(r=>r.precip!=null&&r.precip>=1), maxRain:p.length?Math.max(...p):null, dryRun, dryHeavy,
     tminMin:tmins.length?Math.min(...tmins):null, hasX:tmaxs.length+tmins.length>0,
+    // 日照は「日照データがある日」だけで平年と比べる（データの無い日まで平年値を足すと誤って日照不足になる）
+    sunN:seg.filter(r=>r.sun!=null).length, sunSum:sumOf(seg.map(r=>r.sun)), sunNorm:sumOf(seg.filter(r=>r.sun!=null).map(r=>normalOf(station,r.date,"sun"))),
     month: seg.length? +seg[seg.length-1].date.slice(5,7) : 0 };
 }
 const ge=(k,v)=>r=>r[k]!=null&&r[k]>=v, le=(k,v)=>r=>r[k]!=null&&r[k]<=v;
+const sunLow=S=>S.sunSum!=null&&S.sunNorm>0&&S.sunN>=S.n*0.7&&S.sunSum<=S.sunNorm*0.6; // 日照データが7割以上ある期間で、日照が平年の6割以下
 const CROP_RULES=[
   // ---- レタス ----
   {crop:"レタス",kind:"temp",label:"高温による結球不良・チップバーン・抽苔",test:S=>{ const a=S.cnt(ge("tmax",28)), b=S.cnt(ge("temp",25));
@@ -887,6 +892,7 @@ const CROP_RULES=[
     `雨の日が${S.rainDays}日・平均${fmt(S.tAvg,1)}℃の高温多湿 → 軟腐病・すそ枯病など腐敗性の病害が出やすい条件です。`:null},
   {crop:"レタス",kind:"rain",label:"乾燥後の大雨による生理障害",test:S=>{ const r=S.dryHeavy(7,30);
     return r?`${jpDate(r.date)}に、乾燥続きの後で${fmt(r.precip,0)}mmの雨 → 急な水分変化でチップバーンなどの生理障害が出やすくなります。`:null; }},
+  {crop:"レタス",kind:"temp",label:"日照不足による結球不良・軟弱化",test:S=>sunLow(S)?`日照時間が${fmt(S.sunSum,0)}時間（平年の約${fmt(S.sunSum/S.sunNorm*100,0)}%）と少ない → 結球の締まりが悪い・葉が軟弱になりやすく、病害も出やすい条件です。`:null},
   // ---- キャベツ・ブロッコリー ----
   {crop:"キャベツ・ブロッコリー",kind:"temp",label:"高温による結球不良・花蕾異常",test:S=>{ const a=S.cnt(ge("tmax",30));
     return a>=5?`最高30℃以上が${a}日 → キャベツの結球不良・軟球、ブロッコリーの花蕾の不揃い・さし葉（リーフィー）・キャッツアイが出やすい条件です。`:null; }},
@@ -905,6 +911,7 @@ const CROP_RULES=[
     return a?`最低-5℃以下が${a}日（最低${fmt(S.tminMin,1)}℃）→ 葉の凍害・傷みに注意（寒締めで甘みが増す面もあります）。`:null; }},
   {crop:"ホウレンソウ・葉物",kind:"rain",label:"多雨による泥はね・べと病・根腐れ",test:S=>{ const hi=S.pSum!=null&&S.pSum>=Math.max(80,(S.nRain||0)*1.5), big=S.maxRain!=null&&S.maxRain>=50;
     return (hi||big)?`${CROP_WINDOW}日間の雨量${fmt(S.pSum,0)}mm${S.nRain?`（平年の約${fmt(S.pSum/S.nRain*100,0)}%）`:""}${big?`、日降水${fmt(S.maxRain,0)}mmの日あり`:""} → 泥はね・葉の汚れ、べと病・根腐れが出やすい条件です。`:null; }},
+  {crop:"ホウレンソウ・葉物",kind:"temp",label:"日照不足による軟弱徒長",test:S=>sunLow(S)?`日照時間が${fmt(S.sunSum,0)}時間（平年の約${fmt(S.sunSum/S.sunNorm*100,0)}%）と少ない → 軟弱徒長・葉色が淡くなりやすく、べと病なども出やすい条件です。`:null},
   // ---- トマト・果菜類 ----
   {crop:"トマト・果菜類",kind:"temp",label:"高温による着果不良・着色不良・日焼け果",test:S=>{ const a=S.cnt(ge("tmax",33));
     return a>=5?`最高33℃以上が${a}日 → 着果不良（花落ち）、着色不良（30℃を超えると赤い色素ができにくい）、日焼け果が出やすい条件です（露地の目安）。`:null; }},
@@ -914,6 +921,7 @@ const CROP_RULES=[
     return r?`${jpDate(r.date)}に、乾燥続きの後で${fmt(r.precip,0)}mmの雨 → 裂果が出やすくなります。`:null; }},
   {crop:"トマト・果菜類",kind:"rain",label:"乾燥による尻腐れ果",test:S=>(S.dryRun>=10&&S.tAvg!=null&&S.tAvg>=20)?
     `雨がほぼ降らない日が${S.dryRun}日連続・平均${fmt(S.tAvg,1)}℃ → 尻腐れ果（カルシウム不足）に注意。かん水の状況を確認してください。`:null},
+  {crop:"トマト・果菜類",kind:"temp",label:"日照不足による着果不良・着色不良",test:S=>sunLow(S)?`日照時間が${fmt(S.sunSum,0)}時間（平年の約${fmt(S.sunSum/S.sunNorm*100,0)}%）と少ない → 着果不良・着色不良・糖度の低下が出やすい条件です（施設は換気・保温とのバランスに注意）。`:null},
 ];
 // 直近CROP_WINDOW日の気象から、作物別の特記事項を作る（kind: "temp"=気温面 / "rain"=雨の面）
 function cropRiskItems(kind,arr,i1,station){
@@ -964,6 +972,13 @@ function tempInsights(o){
     if(nm!=null&&cm-nm>=1.5){ s+=" → 最近は暑い傾向です"; lv="warn"; } else if(nm!=null&&cm-nm<=-1.5){ s+=" → 最近は涼しい（寒い）傾向です"; lv="warn"; }
     it.push({t:s+"。",lv});
   }
+  // 直近の日照時間
+  { const cS=[],pS=[],nS=[]; for(let i=i0;i<=curLast;i++){ cS.push(curArr[i].sun); nS.push(curArr[i].sun!=null?normalOf(station,curArr[i].date,"sun"):null); if(prev) pS.push(prev.arr[i]?prev.arr[i].sun:null); }
+    const cs=sumOf(cS), ps=sumOf(pS), ns=sumOf(nS);
+    if(cs!=null){ const parts=[]; if(ps!=null) parts.push(`前年同期 ${fmt(ps,0)}時間`); if(ns) parts.push(`平年の約${fmt(cs/ns*100,0)}%`);
+      let s=`☀️ 直近${W}日の日照時間は <b>${fmt(cs,0)}時間</b>${parts.length?`（${parts.join("、")}）`:""}`, lv="";
+      if(ns&&cs/ns<=0.7){ s+=" → 日照不足ぎみです"; lv="warn"; } else if(ns&&cs/ns>=1.3){ s+=" → 日照が多めです"; }
+      it.push({t:s+"。",lv}); } }
   // 平年との差が大きい日・高温日
   const anom=(r,fn)=>{ if(r.temp==null) return false; const nv=normalOf(station,r.date,"temp"); return nv!=null&&fn(r.temp-nv); };
   const hotC=countDays(curArr,curLast,r=>anom(r,d=>d>=3)), hotP=prev?countDays(prev.arr,curLast,r=>anom(r,d=>d>=3)):null;
@@ -1438,7 +1453,7 @@ function cmpStats(label, year, startMMDD, days){
   if(year==="normal"){
     const start=`${currentSeasonYear(startMMDD)}-${startMMDD}`; arr=[];
     for(let n=0;n<days;n++){ const d=addDays(start,n), r=(DB.normals[label]||{})[mmdd(d)];
-      arr.push(r?{date:d,temp:r.temp??null,precip:r.precip??null,tmax:r.tmax??null,tmin:r.tmin??null}:{date:d,temp:null,precip:null,tmax:null,tmin:null}); }
+      arr.push(r?{date:d,temp:r.temp??null,precip:r.precip??null,tmax:r.tmax??null,tmin:r.tmin??null,sun:r.sun??null}:{date:d,temp:null,precip:null,tmax:null,tmin:null,sun:null}); }
   } else arr=seasonArray(label,+year,startMMDD,days);
   const last=lastFilledOffset(arr); if(last<0) return null;
   const seg=arr.slice(0,last+1), col=k=>seg.map(r=>r[k]), cnt=fn=>seg.filter(fn).length;
@@ -1446,7 +1461,8 @@ function cmpStats(label, year, startMMDD, days){
     tAvg:meanOf(col("temp")), txAvg:meanOf(col("tmax")), tnAvg:meanOf(col("tmin")), cumT:sumOf(col("temp")), pSum:sumOf(col("precip")),
     tNorm:meanOf(seg.map(r=>normalOf(label,r.date,"temp"))), pNorm:sumOf(seg.map(r=>normalOf(label,r.date,"precip"))),
     rainDays:cnt(r=>r.precip!=null&&r.precip>=1), d28:cnt(r=>r.tmax!=null&&r.tmax>=28), d30:cnt(r=>r.tmax!=null&&r.tmax>=30),
-    f0:cnt(r=>r.tmin!=null&&r.tmin<=0), heavy:cnt(r=>r.precip!=null&&r.precip>=50), hasX:col("tmax").some(v=>v!=null) };
+    f0:cnt(r=>r.tmin!=null&&r.tmin<=0), heavy:cnt(r=>r.precip!=null&&r.precip>=50), hasX:col("tmax").some(v=>v!=null),
+    sunSum:sumOf(col("sun")), sunNorm:sumOf(seg.filter(r=>r.sun!=null).map(r=>normalOf(label,r.date,"sun"))), hasSun:col("sun").some(v=>v!=null) };
 }
 function renderCompare(){
   const startMMDD=mmdd(UI.startDate);
@@ -1476,19 +1492,20 @@ function renderCompare(){
   const series=stats.map(s=>{ let pts;
     if(mode==="cum") pts=cumulative(s.arr,tempValueFn("simple",0),s.last);
     else if(mode==="rain") pts=cumulative(s.arr,precipValueFn,s.last);
+    else if(mode==="sun") pts=cumulative(s.arr,r=>r.sun==null?null:r.sun,s.last);
     else pts=s.arr.slice(0,s.last+1).map((r,i)=>r[mode]!=null?[i,r[mode]]:null).filter(Boolean);
     return {name:`${s.label}${s.height!=null?`(${Math.round(s.height)}m)`:""}`, color:colorOf(s.label), width:2.2, pts}; });
-  const yLabel={cum:"積算温度(℃・日)",temp:"日平均気温(℃)",tmax:"日最高気温(℃)",rain:"積算降水量(mm)"}[mode];
+  const yLabel={cum:"積算温度(℃・日)",temp:"日平均気温(℃)",tmax:"日最高気温(℃)",rain:"積算降水量(mm)",sun:"積算日照時間(時間)"}[mode];
   drawChart(document.getElementById("cmpChart"),{series,xLabel:"開始日からの経過日数",yLabel,xFmt:x=>x+"日",yFmt:y=>fmt(y,0)});
   attachHover(document.getElementById("cmpChart"), x=>`${x}日目（${mmdd(addDays(UI.startDate,x))}頃）`);
   // 表
   const d1=(v,dec=1)=>v==null?"–":fmt(v,dec);
-  tbl.innerHTML=`<table><thead><tr><th>地点</th><th>標高</th><th>日数</th><th>平均気温</th><th>平年差</th><th>最高(平均)</th><th>最低(平均)</th><th>積算温度</th><th>降水量</th><th>平年比</th><th>雨の日</th><th>最高28℃以上</th><th>最高30℃以上</th><th>最低0℃以下</th></tr></thead><tbody>`
+  tbl.innerHTML=`<table><thead><tr><th>地点</th><th>標高</th><th>日数</th><th>平均気温</th><th>平年差</th><th>最高(平均)</th><th>最低(平均)</th><th>積算温度</th><th>降水量</th><th>平年比</th><th>雨の日</th><th>日照時間</th><th>日照の平年比</th><th>最高28℃以上</th><th>最高30℃以上</th><th>最低0℃以下</th></tr></thead><tbody>`
     +stats.map(s=>`<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${colorOf(s.label)};margin-right:5px"></span>${s.label}</td>
       <td>${s.height!=null?Math.round(s.height)+"m":"–"}</td><td>${s.n}</td><td>${d1(s.tAvg)}℃</td>
       <td>${isNorm||s.tNorm==null||s.tAvg==null?"–":sgn(s.tAvg-s.tNorm,1)+"℃"}</td><td>${d1(s.txAvg)}</td><td>${d1(s.tnAvg)}</td>
       <td>${d1(s.cumT,0)}</td><td>${d1(s.pSum,0)}mm</td><td>${isNorm||!s.pNorm?"–":fmt(s.pSum/s.pNorm*100,0)+"%"}</td>
-      <td>${isNorm?"–":s.rainDays}</td><td>${isNorm||!s.hasX?"–":s.d28}</td><td>${isNorm||!s.hasX?"–":s.d30}</td><td>${isNorm||!s.hasX?"–":s.f0}</td></tr>`).join("")+`</tbody></table>`;
+      <td>${isNorm?"–":s.rainDays}</td><td>${s.hasSun?fmt(s.sunSum,0)+"時間":"–"}</td><td>${isNorm||!s.hasSun||!s.sunNorm?"–":fmt(s.sunSum/s.sunNorm*100,0)+"%"}</td><td>${isNorm||!s.hasX?"–":s.d28}</td><td>${isNorm||!s.hasX?"–":s.d30}</td><td>${isNorm||!s.hasX?"–":s.f0}</td></tr>`).join("")+`</tbody></table>`;
   // コメント
   const it=[], end=stats.reduce((a,s)=>s.arr[s.last].date>a?s.arr[s.last].date:a,"");
   it.push({t:`🗓 ${isNorm?"平年値（30年平均）で":`${UI.cmpYear}年の`} ${jpDate(UI.startDate)}〜${jpDate(end)}（最大${Math.max(...stats.map(s=>s.n))}日間）を、${stats.length}地点で比べています。`});
@@ -1510,6 +1527,9 @@ function renderCompare(){
     const byP=stats.filter(s=>s.pSum!=null).sort((a,b)=>a.pSum-b.pSum);
     if(byP.length>=2){ const lo=byP[0], hi=byP[byP.length-1];
       it.push({t:`💧 降水量は <b>${hi.label}（${fmt(hi.pSum,0)}mm${!isNorm&&hi.pNorm?`・平年の${fmt(hi.pSum/hi.pNorm*100,0)}%`:""}）</b> がいちばん多く、<b>${lo.label}（${fmt(lo.pSum,0)}mm${!isNorm&&lo.pNorm?`・平年の${fmt(lo.pSum/lo.pNorm*100,0)}%`:""}）</b> がいちばん少ないです。`}); }
+    const bySun=stats.filter(s=>s.hasSun&&s.sunSum!=null).sort((a,b)=>a.sunSum-b.sunSum);
+    if(bySun.length>=2){ const lo=bySun[0], hi=bySun[bySun.length-1];
+      it.push({t:`☀️ 日照時間は <b>${hi.label}（${fmt(hi.sunSum,0)}時間${!isNorm&&hi.sunNorm?`・平年の${fmt(hi.sunSum/hi.sunNorm*100,0)}%`:""}）</b> がいちばん多く、<b>${lo.label}（${fmt(lo.sunSum,0)}時間${!isNorm&&lo.sunNorm?`・平年の${fmt(lo.sunSum/lo.sunNorm*100,0)}%`:""}）</b> がいちばん少ないです。`}); }
     const short=stats.filter(s=>s.n<Math.max(...stats.map(x=>x.n)));
     if(short.length) it.push({t:`ℹ️ ${short.map(s=>s.label).join("・")} はデータのある日数が少ないため、積算値は小さめに出ています。`,lv:"muted"});
   } else it.push({t:"比べる地点を2つ以上にすると、地点どうしの差をコメントします（上の「地点の追加・変更」で追加）。",lv:"muted"});
@@ -1519,16 +1539,16 @@ function renderCompare(){
 /* ---------- 月別サマリー・ヒートマップ ---------- */
 function monthlyInsights(grid,years,mode,normMonth,hasNorm,cellVal,cntFn){
   const it=[]; if(!years.length) return it;
-  const isT=mode!=="rain", unit=isT?"℃":"mm", dec=isT?1:0;
-  const word={temp:"平均気温",tmax:"最高気温（月平均）",tmin:"最低気温（月平均）",rain:"降水量"}[mode];
-  const HI={temp:"暑い",tmax:"高い",tmin:"高い",rain:"雨の多い"}[mode], LO={temp:"寒い",tmax:"低い",tmin:"低い",rain:"雨の少ない"}[mode];
+  const isT=!["rain","sun"].includes(mode), U={rain:"mm",sun:"時間"}[mode]||"℃", unit=U, dec=isT?1:0;
+  const word={temp:"平均気温",tmax:"最高気温（月平均）",tmin:"最低気温（月平均）",rain:"降水量",sun:"日照時間"}[mode];
+  const HI={temp:"暑い",tmax:"高い",tmin:"高い",rain:"雨の多い",sun:"日照の多い"}[mode], LO={temp:"寒い",tmax:"低い",tmin:"低い",rain:"雨の少ない",sun:"日照の少ない"}[mode];
   const dim=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate();
   const cnt=(y,m)=>cntFn(grid[y]&&grid[y][m]);
   const complete=(y,m)=>cnt(y,m)>=dim(y,m)-2;
   const val=(y,m)=>cellVal(grid[y]&&grid[y][m]);
   const rankOf=(y,m)=>{ const pool=years.filter(yy=>complete(yy,m)).map(yy=>val(yy,m)); const v=val(y,m); return {rank:1+pool.filter(x=>x>v+1e-9).length, n:pool.length}; };
   const cmpNorm=(v,nv)=> isT? `平年 ${sgn(v-nv,1)}℃` : `平年の約${fmt(v/nv*100,0)}%`;
-  const cmpPrev=(v,pv)=> isT? `前年同月 ${sgn(v-pv,1)}℃` : `前年同月 ${fmt(pv,0)}mm`;
+  const cmpPrev=(v,pv)=> isT? `前年同月 ${sgn(v-pv,1)}℃` : `前年同月 ${fmt(pv,0)}${U}`;
   // 最新の「確定した月」を探す
   let ly=null,lm=null;
   for(const y of years){ for(let m=12;m>=1;m--){ if(complete(y,m)){ ly=y; lm=m; break; } } if(ly) break; }
@@ -1552,12 +1572,12 @@ function monthlyInsights(grid,years,mode,normMonth,hasNorm,cellVal,cntFn){
     if(hasNorm){ const hiN=[],loN=[];
       for(let m=1;m<=12;m++){ if(!complete(ly,m)) continue; const v=val(ly,m), nv=normMonth(m); if(nv==null||!nv) continue;
         if(isT){ if(v-nv>=0.5) hiN.push(m); else if(v-nv<=-0.5) loN.push(m); } else { if(v/nv>=1.3) hiN.push(m); else if(v/nv<=0.7) loN.push(m); } }
-      it.push({t:`📊 ${ly}年の確定した月のうち、${isT?"平年より高温（+0.5℃以上）":"多雨（平年の130%以上）"}は <b>${hiN.length}か月</b>${hiN.length?`（${hiN.join("・")}月）`:""}、${isT?"低温（-0.5℃以下）":"少雨（平年の70%以下）"}は <b>${loN.length}か月</b>${loN.length?`（${loN.join("・")}月）`:""}。`}); }
+      it.push({t:`📊 ${ly}年の確定した月のうち、${isT?"平年より高温（+0.5℃以上）":mode==="sun"?"日照が多い月（平年の130%以上）":"多雨（平年の130%以上）"}は <b>${hiN.length}か月</b>${hiN.length?`（${hiN.join("・")}月）`:""}、${isT?"低温（-0.5℃以下）":mode==="sun"?"日照が少ない月（平年の70%以下）":"少雨（平年の70%以下）"}は <b>${loN.length}か月</b>${loN.length?`（${loN.join("・")}月）`:""}。`}); }
     // 前年同期（1月〜lm月）との比較
     const ms=[]; for(let m=1;m<=lm;m++) if(complete(ly,m)&&complete(ly-1,m)) ms.push(m);
     if(ms.length>=2){ const a=ms.map(m=>val(ly,m)), b=ms.map(m=>val(ly-1,m));
       const va=isT?meanOf(a):sumOf(a), vb=isT?meanOf(b):sumOf(b);
-      it.push({t:`📅 ${ly}年${ms[0]}〜${ms[ms.length-1]}月の${mode==="temp"?"平均気温":isT?word.replace("（月平均）","")+"の平均":"降水量合計"}は ${fmt(va,dec)}${unit}で、前年同期（${fmt(vb,dec)}${unit}）より <b>${isT?sgn(va-vb,1)+"℃":sgn(va-vb,0)+"mm"}</b>。`}); }
+      it.push({t:`📅 ${ly}年${ms[0]}〜${ms[ms.length-1]}月の${mode==="temp"?"平均気温":isT?word.replace("（月平均）","")+"の平均":word+"の合計"}は ${fmt(va,dec)}${unit}で、前年同期（${fmt(vb,dec)}${unit}）より <b>${isT?sgn(va-vb,1)+"℃":sgn(va-vb,0)+U}</b>。`}); }
   }
   // 長期傾向（12か月そろった年のみ）
   const full=years.filter(y=>{ for(let m=1;m<=12;m++) if(!complete(y,m)) return false; return true; }).sort((a,b)=>a-b);
@@ -1568,7 +1588,7 @@ function monthlyInsights(grid,years,mode,normMonth,hasNorm,cellVal,cntFn){
     const slope=sxy/sxx*10;
     const iMax=ann.indexOf(Math.max(...ann)), iMin=ann.indexOf(Math.min(...ann));
     if(isT) it.push({t:`📈 ${full[0]}〜${full[n-1]}年（${n}年分）の年平均の${word.replace("（月平均）","")}は、10年あたり約 <b>${sgn(slope,2)}℃</b> のペースで${slope>=0?"上昇":"低下"}傾向です。最も${HI.replace("い","かった")}年は${full[iMax]}年（${fmt(ann[iMax],1)}℃）、最も${LO.replace("い","かった")}年は${full[iMin]}年（${fmt(ann[iMin],1)}℃）。`});
-    else it.push({t:`📈 ${full[0]}〜${full[n-1]}年（${n}年分）の年間降水量は、10年あたり約 <b>${sgn(slope,0)}mm</b> の${slope>=0?"増加":"減少"}傾向です。最も多かった年は${full[iMax]}年（${fmt(ann[iMax],0)}mm）、最も少なかった年は${full[iMin]}年（${fmt(ann[iMin],0)}mm）。`});
+    else it.push({t:`📈 ${full[0]}〜${full[n-1]}年（${n}年分）の年間の${word}は、10年あたり約 <b>${sgn(slope,0)}${U}</b> の${slope>=0?"増加":"減少"}傾向です。最も多かった年は${full[iMax]}年（${fmt(ann[iMax],0)}${U}）、最も少なかった年は${full[iMin]}年（${fmt(ann[iMin],0)}${U}）。`});
   }
   return it;
 }
@@ -1580,7 +1600,7 @@ function renderMonthly(){
   const station=UI.station;
   if(!station){ wrap.innerHTML=`<div class="hint">データを読み込んでください。</div>`; legend.textContent=""; document.getElementById("monthlyInsight").innerHTML=""; return; }
   const mode=UI.monthlyMode; // temp | tmax | tmin | rain
-  const K={temp:"temp",tmax:"tmax",tmin:"tmin",rain:"precip"}[mode]||"temp", isT=mode!=="rain";
+  const K={temp:"temp",tmax:"tmax",tmin:"tmin",rain:"precip",sun:"sun"}[mode]||"temp", isT=!["rain","sun"].includes(mode);
   const recs=DB.records[station]||{};
   const dates=Object.keys(recs);
   if(!dates.length){ wrap.innerHTML=`<div class="hint">この地点のデータがありません。</div>`; legend.textContent=""; return; }
@@ -1593,13 +1613,13 @@ function renderMonthly(){
     grid[y]=grid[y]||{};
     const g=grid[y][m]=grid[y][m]||{s:{},c:{}};
     const r=recs[d];
-    for(const k of ["temp","tmax","tmin","precip"]){ if(r[k]!=null){ g.s[k]=(g.s[k]||0)+r[k]; g.c[k]=(g.c[k]||0)+1; } }
+    for(const k of ["temp","tmax","tmin","precip","sun"]){ if(r[k]!=null){ g.s[k]=(g.s[k]||0)+r[k]; g.c[k]=(g.c[k]||0)+1; } }
   }
   const years=[]; for(let y=ymax;y>=ymin;y--) years.push(y);
   const cntFn=g=> g&&g.c[K]||0;
   const cellVal=g=> !g||!g.c[K]? null : (isT? g.s[K]/g.c[K] : g.s[K]);
   if(!years.some(y=>{ for(let m=1;m<=12;m++) if(cntFn(grid[y]&&grid[y][m])) return true; return false; })){
-    wrap.innerHTML=`<div class="hint">この地点には${mode==="tmax"?"最高気温":"最低気温"}のデータがありません（気象庁からの自動取得データに含まれます）。</div>`; legend.textContent=""; document.getElementById("monthlyInsight").innerHTML=""; return; }
+    wrap.innerHTML=`<div class="hint">この地点には${{tmax:"最高気温",tmin:"最低気温",sun:"日照時間"}[mode]||"この項目"}のデータがまだありません（気象庁からの自動取得で順に取り込まれます）。</div>`; legend.textContent=""; document.getElementById("monthlyInsight").innerHTML=""; return; }
 
   // カラースケール用の最小最大
   const vals=[];
@@ -1608,7 +1628,7 @@ function renderMonthly(){
   const color=v=>{ if(v==null) return {bg:"#f8fafc",fg:"#cbd5e1"};
     const t=(v-vmin)/span;
     if(isT){ const hue=220-220*t; return {bg:`hsl(${hue},68%,${72-12*t}%)`, fg:t>0.55?"#fff":"#1f2937"}; }
-    const l=94-64*t; return {bg:`hsl(208,72%,${l}%)`, fg:l<52?"#fff":"#1f2937"};
+    const l=94-64*t; if(mode==="sun") return {bg:`hsl(42,90%,${94-50*t}%)`, fg:t>0.75?"#fff":"#1f2937"}; return {bg:`hsl(208,72%,${l}%)`, fg:l<52?"#fff":"#1f2937"};
   };
 
   // 平年値（月別）
@@ -1628,17 +1648,17 @@ function renderMonthly(){
   }).join("");
   let normRow="";
   if(hasNorm){ let nc=""; let ntot=0,nhas=false;
-    for(let m=1;m<=12;m++){ const v=normMonth(m); if(v!=null&&mode==="rain"){ntot+=v;nhas=true;} nc+=`<td>${v==null?"":fmt(v,dec)}</td>`; }
-    normRow=`<tr class="normrow"><th>平年値</th>${nc}<td>${mode==="rain"&&nhas?fmt(ntot,0):""}</td></tr>`;
+    for(let m=1;m<=12;m++){ const v=normMonth(m); if(v!=null&&!isT){ntot+=v;nhas=true;} nc+=`<td>${v==null?"":fmt(v,dec)}</td>`; }
+    normRow=`<tr class="normrow"><th>平年値</th>${nc}<td>${!isT&&nhas?fmt(ntot,0):""}</td></tr>`;
   }
   wrap.innerHTML=`<div class="scroll"><table class="heat">${head}${body}${normRow}</table></div>`;
   document.getElementById("monthlyInsight").innerHTML=insightHTML(monthlyInsights(grid,years,mode,normMonth,hasNorm,cellVal,cntFn),"長期傾向は12か月そろった年だけで計算しています。");
 
-  const unit= isT?"℃":"mm";
+  const unit= isT?"℃":(mode==="sun"?"時間":"mm");
   const grad= isT
     ? "linear-gradient(90deg,hsl(220,68%,72%),hsl(110,68%,66%),hsl(0,68%,60%))"
-    : "linear-gradient(90deg,hsl(208,72%,94%),hsl(208,72%,45%))";
-  legend.innerHTML=`低い ${fmt(vmin,dec)} <span class="legendbar" style="background:${grad}"></span> ${fmt(vmax,dec)} 高い（${unit}）`;
+    : mode==="sun" ? "linear-gradient(90deg,hsl(42,90%,94%),hsl(42,90%,44%))" : "linear-gradient(90deg,hsl(208,72%,94%),hsl(208,72%,45%))";
+  legend.innerHTML=`${isT?"低い":"少ない"} ${fmt(vmin,dec)} <span class="legendbar" style="background:${grad}"></span> ${fmt(vmax,dec)} ${isT?"高い":"多い"}（${unit}）`;
   }catch(e){ wrap.innerHTML=`<div class="note">月別サマリーの表示でエラーが発生しました：${e.message}</div>`; console.error(e); }
 }
 
