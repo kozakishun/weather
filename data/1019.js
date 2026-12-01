@@ -1,4 +1,4 @@
-window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["1019"]={"block":"1019","label":"みなかみ","generatedAt":"2026-11-30T04:47:06.925Z",
+window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["1019"]={"block":"1019","label":"みなかみ","generatedAt":"2026-12-01T02:33:31.855Z",
 "records":{
 "1996-01-01":{"precip":3,"temp":-2.2,"tmax":-0.5,"tmin":-5},
 "1996-01-02":{"precip":0,"temp":-1.8,"tmax":4.4,"tmin":-5.4},
@@ -11290,7 +11290,8 @@ window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["1019"]={"block"
 "2026-11-26":{"precip":0,"temp":5.2,"tmax":12.4,"tmin":-1.5},
 "2026-11-27":{"precip":0,"temp":7.3,"tmax":17.1,"tmin":0.8},
 "2026-11-28":{"precip":6,"temp":9,"tmax":14.9,"tmin":5.3},
-"2026-11-29":{"precip":21,"temp":1.9,"tmax":5.9,"tmin":0.3}
+"2026-11-29":{"precip":21,"temp":1.9,"tmax":5.9,"tmin":0.3},
+"2026-11-30":{"precip":0,"temp":2.3,"tmax":10.2,"tmin":-1.4}
 },
 "normals":{
 "01-01":{"precip":5.8,"temp":-0.5,"tmax":3.4,"tmin":-3.5},
