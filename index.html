@@ -123,6 +123,7 @@
     .drop{padding:18px}
     .seg button{padding:7px 9px}
   }
+  #cmpTable th,#cmpTable td{white-space:nowrap}
   .legendbar{display:inline-block;width:120px;height:12px;border-radius:3px;vertical-align:middle;margin:0 6px}
 </style>
 </head>
@@ -140,6 +141,7 @@
   <button data-tab="similar">年比較・類似年</button>
   <button data-tab="outlook">この先の見通し</button>
   <button data-tab="monthly">月別サマリー</button>
+  <button data-tab="compare">地点比較</button>
   <button data-tab="data">データ管理</button>
 </nav>
 
@@ -345,6 +347,35 @@
     </div>
     <div id="monthlyInsight"></div>
     <div id="monthlyWrap"></div>
+  </section>
+
+  <!-- 地点比較 -->
+  <section class="panel tabpane hidden" id="pane-compare">
+    <h2>地点比較</h2>
+    <div class="desc">選んだ地点どうしを同じ期間で比べます。比べる地点は、上の「地点の追加・変更」で選んだ地点です（下のボタンで一時的に外せます）。期間は上の「開始日」から、ここで指定した日数です。</div>
+    <div class="row" style="margin-bottom:12px">
+      <div class="field">
+        <label>年</label>
+        <select id="cmpYear"></select>
+      </div>
+      <div class="field">
+        <label>日数（開始日から）</label>
+        <input type="number" id="cmpDays" value="30" step="1" min="1" style="width:90px">
+      </div>
+      <div class="field">
+        <label>グラフ</label>
+        <div class="seg" id="cmpMode">
+          <button data-m="cum" class="on">積算温度</button>
+          <button data-m="temp">日平均気温</button>
+          <button data-m="tmax">最高気温</button>
+          <button data-m="rain">積算降水量</button>
+        </div>
+      </div>
+    </div>
+    <div class="presetrow" id="cmpChips" style="margin-bottom:10px"></div>
+    <div id="cmpInsight"></div>
+    <div class="chartbox"><canvas id="cmpChart"></canvas></div>
+    <div class="scroll" style="margin-top:14px"><div id="cmpTable"></div></div>
   </section>
 
 </main>
@@ -678,6 +709,7 @@ function attachHover(canvas, labelFn){
 function yearColor(i,total){ const h=210-(i/Math.max(1,total-1))*150; return `hsl(${h},45%,72%)`; }
 const CUR_COLOR="#e4572e";
 const SIM_COLORS=["#2563eb","#059669","#7c3aed","#d97706","#0891b2"];
+const CMP_COLORS=["#e4572e","#2563eb","#059669","#7c3aed","#d97706","#0891b2","#db2777","#65a30d","#475569","#b45309","#0f766e","#9333ea"];
 
 /* ============================================================
    状態 & UI
@@ -726,7 +758,7 @@ function initControls(){
   if(!(UI.tab==="temp"||UI.tab==="rain")) document.getElementById("yearPanel").classList.add("hidden");
   updateYearBtn();
   // 開始日UIの表示可否（開始日を使うタブのみ）
-  const usesStart=["temp","rain","similar","outlook"].includes(UI.tab);
+  const usesStart=["temp","rain","similar","outlook","compare"].includes(UI.tab);
   document.getElementById("startField").style.display=usesStart?"flex":"none";
   document.getElementById("presetField").style.display=usesStart?"flex":"none";
 }
@@ -780,6 +812,7 @@ function renderAll(){
   if(UI.tab==="similar") renderSimilar();
   if(UI.tab==="outlook") renderOutlook();
   if(UI.tab==="monthly") renderMonthly();
+  if(UI.tab==="compare") renderCompare();
 }
 
 /* ---------- データ管理タブ ---------- */
@@ -1397,6 +1430,92 @@ function renderOutlook(){
   noteEl.innerHTML=`参考にした類似年：${analogs.map(r=>`<span class="badge">${r.y}年</span>`).join("")} ／ 緑の破線が気温の推定、水色の破線と帯は類似年の平均と最小〜最大の範囲（参考）です。過去30年の答え合わせでは、類似年の平均より緑の推定のほうが当たりやすい結果でした。どちらも<strong>過去データからの推定</strong>で、実際の天候を保証するものではありません。`;
 }
 
+/* ---------- 地点比較 ---------- */
+UI.cmpMode="cum"; UI.cmpYear=null; UI.cmpOff=new Set();
+// 1地点・1期間の集計（year="normal" のときは平年値で比べる）
+function cmpStats(label, year, startMMDD, days){
+  let arr;
+  if(year==="normal"){
+    const start=`${currentSeasonYear(startMMDD)}-${startMMDD}`; arr=[];
+    for(let n=0;n<days;n++){ const d=addDays(start,n), r=(DB.normals[label]||{})[mmdd(d)];
+      arr.push(r?{date:d,temp:r.temp??null,precip:r.precip??null,tmax:r.tmax??null,tmin:r.tmin??null}:{date:d,temp:null,precip:null,tmax:null,tmin:null}); }
+  } else arr=seasonArray(label,+year,startMMDD,days);
+  const last=lastFilledOffset(arr); if(last<0) return null;
+  const seg=arr.slice(0,last+1), col=k=>seg.map(r=>r[k]), cnt=fn=>seg.filter(fn).length;
+  return { label, arr, last, n:last+1, height: regByLabel[label]?regByLabel[label].height:null,
+    tAvg:meanOf(col("temp")), txAvg:meanOf(col("tmax")), tnAvg:meanOf(col("tmin")), cumT:sumOf(col("temp")), pSum:sumOf(col("precip")),
+    tNorm:meanOf(seg.map(r=>normalOf(label,r.date,"temp"))), pNorm:sumOf(seg.map(r=>normalOf(label,r.date,"precip"))),
+    rainDays:cnt(r=>r.precip!=null&&r.precip>=1), d28:cnt(r=>r.tmax!=null&&r.tmax>=28), d30:cnt(r=>r.tmax!=null&&r.tmax>=30),
+    f0:cnt(r=>r.tmin!=null&&r.tmin<=0), heavy:cnt(r=>r.precip!=null&&r.precip>=50), hasX:col("tmax").some(v=>v!=null) };
+}
+function renderCompare(){
+  const startMMDD=mmdd(UI.startDate);
+  const days=Math.max(1,parseInt(document.getElementById("cmpDays").value)||30);
+  const labels=(ST?UI.myStations:DB.stations).filter(l=>DB.records[l]);
+  const colorOf=l=>CMP_COLORS[labels.indexOf(l)%CMP_COLORS.length];
+  // 比べる地点のボタン（押すと一時的に外す／戻す）
+  const chips=document.getElementById("cmpChips");
+  chips.innerHTML=labels.map(l=>{ const off=UI.cmpOff.has(l), c=colorOf(l);
+    return `<button class="btn sm ${off?"ghost":""}" data-cmp="${l}" style="${off?"opacity:.55":`background:${c};border:1px solid ${c}`}">${off?"＋ ":"✓ "}${l}</button>`; }).join("")
+    +`<span class="hint" style="margin-left:4px">地点を増やすときは上の「地点の追加・変更」</span>`;
+  chips.querySelectorAll("[data-cmp]").forEach(b=>b.onclick=()=>{ const l=b.dataset.cmp; UI.cmpOff.has(l)?UI.cmpOff.delete(l):UI.cmpOff.add(l); renderCompare(); });
+  const use=labels.filter(l=>!UI.cmpOff.has(l));
+  // 年の選択肢
+  const ys=new Set(); use.forEach(l=>seasonYears(l,startMMDD).forEach(y=>ys.add(y)));
+  const yl=[...ys].sort((a,b)=>b-a), curY=currentSeasonYear(startMMDD);
+  if(UI.cmpYear==null||(UI.cmpYear!=="normal"&&!ys.has(+UI.cmpYear))) UI.cmpYear=String(ys.has(curY)?curY:(yl[0]||curY));
+  const sel=document.getElementById("cmpYear");
+  sel.innerHTML=yl.map(y=>`<option value="${y}">${y}年${y===curY?"（今年）":""}</option>`).join("")+`<option value="normal">平年値（30年平均）</option>`;
+  sel.value=UI.cmpYear;
+  const isNorm=UI.cmpYear==="normal";
+  const stats=use.map(l=>cmpStats(l,UI.cmpYear,startMMDD,days)).filter(Boolean);
+  const ins=document.getElementById("cmpInsight"), tbl=document.getElementById("cmpTable");
+  if(stats.length<1){ ins.innerHTML=`<div class="hint">この期間のデータがありません。年・開始日を変えてください。</div>`; tbl.innerHTML=""; drawChart(document.getElementById("cmpChart"),{series:[]}); return; }
+  // グラフ
+  const mode=UI.cmpMode;
+  const series=stats.map(s=>{ let pts;
+    if(mode==="cum") pts=cumulative(s.arr,tempValueFn("simple",0),s.last);
+    else if(mode==="rain") pts=cumulative(s.arr,precipValueFn,s.last);
+    else pts=s.arr.slice(0,s.last+1).map((r,i)=>r[mode]!=null?[i,r[mode]]:null).filter(Boolean);
+    return {name:`${s.label}${s.height!=null?`(${Math.round(s.height)}m)`:""}`, color:colorOf(s.label), width:2.2, pts}; });
+  const yLabel={cum:"積算温度(℃・日)",temp:"日平均気温(℃)",tmax:"日最高気温(℃)",rain:"積算降水量(mm)"}[mode];
+  drawChart(document.getElementById("cmpChart"),{series,xLabel:"開始日からの経過日数",yLabel,xFmt:x=>x+"日",yFmt:y=>fmt(y,0)});
+  attachHover(document.getElementById("cmpChart"), x=>`${x}日目（${mmdd(addDays(UI.startDate,x))}頃）`);
+  // 表
+  const d1=(v,dec=1)=>v==null?"–":fmt(v,dec);
+  tbl.innerHTML=`<table><thead><tr><th>地点</th><th>標高</th><th>日数</th><th>平均気温</th><th>平年差</th><th>最高(平均)</th><th>最低(平均)</th><th>積算温度</th><th>降水量</th><th>平年比</th><th>雨の日</th><th>最高28℃以上</th><th>最高30℃以上</th><th>最低0℃以下</th></tr></thead><tbody>`
+    +stats.map(s=>`<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${colorOf(s.label)};margin-right:5px"></span>${s.label}</td>
+      <td>${s.height!=null?Math.round(s.height)+"m":"–"}</td><td>${s.n}</td><td>${d1(s.tAvg)}℃</td>
+      <td>${isNorm||s.tNorm==null||s.tAvg==null?"–":sgn(s.tAvg-s.tNorm,1)+"℃"}</td><td>${d1(s.txAvg)}</td><td>${d1(s.tnAvg)}</td>
+      <td>${d1(s.cumT,0)}</td><td>${d1(s.pSum,0)}mm</td><td>${isNorm||!s.pNorm?"–":fmt(s.pSum/s.pNorm*100,0)+"%"}</td>
+      <td>${isNorm?"–":s.rainDays}</td><td>${isNorm||!s.hasX?"–":s.d28}</td><td>${isNorm||!s.hasX?"–":s.d30}</td><td>${isNorm||!s.hasX?"–":s.f0}</td></tr>`).join("")+`</tbody></table>`;
+  // コメント
+  const it=[], end=stats.reduce((a,s)=>s.arr[s.last].date>a?s.arr[s.last].date:a,"");
+  it.push({t:`🗓 ${isNorm?"平年値（30年平均）で":`${UI.cmpYear}年の`} ${jpDate(UI.startDate)}〜${jpDate(end)}（最大${Math.max(...stats.map(s=>s.n))}日間）を、${stats.length}地点で比べています。`});
+  if(stats.length>=2){
+    const byT=stats.filter(s=>s.tAvg!=null).sort((a,b)=>a.tAvg-b.tAvg);
+    if(byT.length>=2){ const lo=byT[0], hi=byT[byT.length-1];
+      it.push({t:`🌡 平均気温がいちばん低いのは <b>${lo.label}（${fmt(lo.tAvg,1)}℃${lo.height!=null?`・標高${Math.round(lo.height)}m`:""}）</b>、いちばん高いのは <b>${hi.label}（${fmt(hi.tAvg,1)}℃）</b> で、差は <b>${fmt(hi.tAvg-lo.tAvg,1)}℃</b> です。`});
+      const lc=stats.filter(s=>s.cumT!=null).sort((a,b)=>a.cumT-b.cumT);
+      if(lc.length>=2){ const a=lc[0], b=lc[lc.length-1], dd=b.cumT-a.cumT, eq=a.tAvg>0? dd/a.tAvg : null;
+        it.push({t:`📈 積算温度は ${b.label} が ${a.label} より <b>${fmt(dd,0)}℃・日</b> 多い${eq!=null&&isFinite(eq)?`（${a.label}の平均気温でおよそ <b>${fmt(eq,0)}日分</b> の差）`:""}です。生育の進み方の差の目安になります。`}); }
+    }
+    if(!isNorm){
+      const dev=stats.filter(s=>s.tAvg!=null&&s.tNorm!=null).map(s=>`${s.label} ${sgn(s.tAvg-s.tNorm,1)}℃`);
+      if(dev.length) it.push({t:`📊 平年との差：${dev.join("、")}`});
+      const hx=stats.filter(s=>s.hasX);
+      if(hx.some(s=>s.d28>0)) it.push({t:`🥬 レタスの高温障害の目安（最高28℃以上：結球不良・チップバーン・抽苔）の日数：${hx.map(s=>`${s.label} <b>${s.d28}日</b>`).join("、")}`, lv: hx.some(s=>s.d28>=5)?"warn":""});
+      if(hx.some(s=>s.f0>0)) it.push({t:`🧊 最低0℃以下（凍霜害の目安）の日数：${hx.map(s=>`${s.label} <b>${s.f0}日</b>`).join("、")}`, lv:"warn"});
+    }
+    const byP=stats.filter(s=>s.pSum!=null).sort((a,b)=>a.pSum-b.pSum);
+    if(byP.length>=2){ const lo=byP[0], hi=byP[byP.length-1];
+      it.push({t:`💧 降水量は <b>${hi.label}（${fmt(hi.pSum,0)}mm${!isNorm&&hi.pNorm?`・平年の${fmt(hi.pSum/hi.pNorm*100,0)}%`:""}）</b> がいちばん多く、<b>${lo.label}（${fmt(lo.pSum,0)}mm${!isNorm&&lo.pNorm?`・平年の${fmt(lo.pSum/lo.pNorm*100,0)}%`:""}）</b> がいちばん少ないです。`}); }
+    const short=stats.filter(s=>s.n<Math.max(...stats.map(x=>x.n)));
+    if(short.length) it.push({t:`ℹ️ ${short.map(s=>s.label).join("・")} はデータのある日数が少ないため、積算値は小さめに出ています。`,lv:"muted"});
+  } else it.push({t:"比べる地点を2つ以上にすると、地点どうしの差をコメントします（上の「地点の追加・変更」で追加）。",lv:"muted"});
+  ins.innerHTML=insightHTML(it,"アメダス地点の観測値どうしの比較です。圃場とは標高・地形で差があります。");
+}
+
 /* ---------- 月別サマリー・ヒートマップ ---------- */
 function monthlyInsights(grid,years,mode,normMonth,hasNorm,cellVal,cntFn){
   const it=[]; if(!years.length) return it;
@@ -1647,6 +1766,7 @@ function wire(){
   // 見通し
   document.getElementById("nAnalog").oninput=()=>renderOutlook();
   document.querySelectorAll("#aheadSeg button").forEach(b=>b.onclick=()=>{ UI.ahead=+b.dataset.d; document.querySelectorAll("#aheadSeg button").forEach(x=>x.classList.toggle("on",x===b)); renderOutlook(); });
+  /* 地点比較 */ document.getElementById("cmpYear").onchange=e=>{ UI.cmpYear=e.target.value; renderCompare(); };  document.getElementById("cmpDays").oninput=()=>renderCompare();  document.querySelectorAll("#cmpMode button").forEach(b=>b.onclick=()=>{ UI.cmpMode=b.dataset.m; document.querySelectorAll("#cmpMode button").forEach(x=>x.classList.toggle("on",x===b)); renderCompare(); });
   // 月別サマリー
   document.querySelectorAll("#monthlyMode button").forEach(b=>b.onclick=()=>{ UI.monthlyMode=b.dataset.m; document.querySelectorAll("#monthlyMode button").forEach(x=>x.classList.toggle("on",x===b)); renderMonthly(); });
   // リサイズ再描画
