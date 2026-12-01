@@ -1,4 +1,4 @@
-# 気象庁から気象データを取得して weather_data.js を更新する（毎日 9:00 JST ごろ）
+# 気象庁から気象データを取得して stations.js と data/ を更新する（毎日 9:00 JST ごろ）
 name: 気象データ更新
 
 on:
@@ -12,6 +12,7 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     env:
       TZ: Asia/Tokyo
     steps:
@@ -21,9 +22,9 @@ jobs:
           node-version: 22
       - name: 気象庁からデータ取得
         run: node fetch/fetch_jma.js
-      - name: 変更があれば保存
+      - name: 変更があれば保存（途中で別の更新が入っていても取り込んでから保存）
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add weather_data.js
-          if git diff --cached --quiet; then echo "変更なし"; else git commit -m "気象データ更新 $(date +%F)" && git push; fi
+          git add stations.js data
+          if git diff --cached --quiet; then echo "変更なし"; else git commit -m "気象データ更新 $(date +%F)" && git pull --rebase origin main && git push; fi
