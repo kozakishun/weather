@@ -1,4 +1,4 @@
-window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["47624"]={"block":"47624","label":"前橋","generatedAt":"2026-12-01T12:37:26.447Z",
+window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["47624"]={"block":"47624","label":"前橋","generatedAt":"2026-12-02T18:49:20.651Z",
 "records":{
 "1996-01-01":{"precip":0,"temp":3.5,"tmax":6.9,"tmin":0.3,"sun":7.6},
 "1996-01-02":{"precip":0,"temp":3,"tmax":7.8,"tmin":-0.5,"sun":9.3},
@@ -11291,7 +11291,9 @@ window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["47624"]={"block
 "2026-11-27":{"precip":0,"temp":11.4,"tmax":17.9,"tmin":6.5,"sun":9.2},
 "2026-11-28":{"precip":1,"temp":14.2,"tmax":23.2,"tmin":8.5,"sun":6.1},
 "2026-11-29":{"precip":0,"temp":8.1,"tmax":11.6,"tmin":3,"sun":7.6},
-"2026-11-30":{"precip":0,"temp":7.1,"tmax":13.3,"tmin":2.7,"sun":9.4}
+"2026-11-30":{"precip":0,"temp":7.1,"tmax":13.3,"tmin":2.7,"sun":9.4},
+"2026-12-01":{"precip":0,"temp":13.4,"tmax":24.3,"tmin":3.7,"sun":9.3},
+"2026-12-02":{"precip":0,"temp":14.1,"tmax":19.1,"tmin":9.5,"sun":9}
 },
 "normals":{
 "01-01":{"precip":0.5,"temp":4.4,"tmax":9.7,"tmin":0.1,"sun":7},
