@@ -1153,12 +1153,16 @@ function renderTemp(){
   // KPI（今年は選択に関わらず算出、平年平均は全年ベース）
   const curCumPts=cumulative(curArr,vf,curLast);
   const cur={ atCur: curLast>=0&&curCumPts.length? curCumPts[curCumPts.length-1][1] : null };
-  const avgAtCur= pastAtCur.length? pastAtCur.reduce((a,b)=>a+b,0)/pastAtCur.length : null;
+  const pastAvgT= pastAtCur.length? pastAtCur.reduce((a,b)=>a+b,0)/pastAtCur.length : null;
+  /* 平年値（気象庁の平年値）にそろえる。平年値が無い地点だけ過去の平均で代用 */
+  const tN=(nPts&&curLast>=0&&nPts[curLast])?nPts[curLast][1]:null;
+  const avgAtCur= tN!=null? tN : pastAvgT;
+  const tRefLbl= tN!=null? "平年値の同時点" : "過去の平均の同時点", tDiffLbl= tN!=null? "平年差" : "過去の平均との差";
   const kpi=document.getElementById("tempKpi");
   kpi.innerHTML=`
     <div class="box"><div class="l">今年の現時点の積算（${curLast>=0?curLast+1:0}日分）</div><div class="v">${cur&&cur.atCur!=null?fmt(cur.atCur,0):"–"} <span class="u">℃・日</span></div></div>
-    <div class="box"><div class="l">平年（過去平均）の同時点</div><div class="v">${avgAtCur!=null?fmt(avgAtCur,0):"–"} <span class="u">℃・日</span></div></div>
-    <div class="box"><div class="l">平年差</div><div class="v" style="color:${cur&&avgAtCur!=null&&cur.atCur>=avgAtCur?'#dc2626':'#2563eb'}">${cur&&cur.atCur!=null&&avgAtCur!=null?(cur.atCur>=avgAtCur?"+":"")+fmt(cur.atCur-avgAtCur,0):"–"} <span class="u">℃・日</span></div></div>`;
+    <div class="box"><div class="l">${tRefLbl}</div><div class="v">${avgAtCur!=null?fmt(avgAtCur,0):"–"} <span class="u">℃・日</span></div></div>
+    <div class="box"><div class="l">${tDiffLbl}</div><div class="v" style="color:${cur&&avgAtCur!=null&&cur.atCur>=avgAtCur?'#dc2626':'#2563eb'}">${cur&&cur.atCur!=null&&avgAtCur!=null?(cur.atCur>=avgAtCur?"+":"")+fmt(cur.atCur-avgAtCur,0):"–"} <span class="u">℃・日</span></div></div>`;
 
   // テーブル
   tableRows.sort((a,b)=>b.y-a.y);
@@ -1202,11 +1206,15 @@ function renderRain(){
 
   const curCumPts=cumulative(curArr,precipValueFn,curLast);
   const cur={ atCur: curLast>=0&&curCumPts.length? curCumPts[curCumPts.length-1][1] : null };
-  const avg= pastAtCur.length? pastAtCur.reduce((a,b)=>a+b,0)/pastAtCur.length:null;
+  const pastAvgR= pastAtCur.length? pastAtCur.reduce((a,b)=>a+b,0)/pastAtCur.length:null;
+  /* 平年値にそろえる（無い地点だけ過去の平均） */
+  const rN=(nPts&&curLast>=0&&nPts[curLast])?nPts[curLast][1]:null;
+  const avg= rN!=null? rN : pastAvgR;
+  const rRefLbl= rN!=null? "平年値の同時点" : "過去の平均の同時点", rDiffLbl= rN!=null? "平年差" : "過去の平均との差";
   document.getElementById("rainKpi").innerHTML=`
     <div class="box"><div class="l">今年の現時点の積算降水量</div><div class="v">${cur&&cur.atCur!=null?fmt(cur.atCur,0):"–"} <span class="u">mm</span></div></div>
-    <div class="box"><div class="l">平年（過去平均）の同時点</div><div class="v">${avg!=null?fmt(avg,0):"–"} <span class="u">mm</span></div></div>
-    <div class="box"><div class="l">平年差</div><div class="v" style="color:${cur&&avg!=null&&cur.atCur>=avg?'#2563eb':'#b45309'}">${cur&&cur.atCur!=null&&avg!=null?(cur.atCur>=avg?"+":"")+fmt(cur.atCur-avg,0):"–"} <span class="u">mm</span></div></div>`;
+    <div class="box"><div class="l">${rRefLbl}</div><div class="v">${avg!=null?fmt(avg,0):"–"} <span class="u">mm</span></div></div>
+    <div class="box"><div class="l">${rDiffLbl}</div><div class="v" style="color:${cur&&avg!=null&&cur.atCur>=avg?'#2563eb':'#b45309'}">${cur&&cur.atCur!=null&&avg!=null?(cur.atCur>=avg?"+":"")+fmt(cur.atCur-avg,0):"–"} <span class="u">mm</span></div></div>`;
   tableRows.sort((a,b)=>b.y-a.y);
   document.getElementById("rainTable").innerHTML=`
     <table><thead><tr><th>年</th><th>現時点相当</th><th>期間合計(${horizon}日)</th><th>データ日数</th></tr></thead>
