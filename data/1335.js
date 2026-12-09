@@ -1,4 +1,4 @@
-window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["1335"]={"block":"1335","label":"菊川牧之原","generatedAt":"2026-12-08T08:49:21.194Z",
+window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["1335"]={"block":"1335","label":"菊川牧之原","generatedAt":"2026-12-09T08:13:17.647Z",
 "records":{
 "1996-01-01":{"precip":0,"temp":4.8,"tmax":10,"tmin":0.1,"sun":9.1},
 "1996-01-02":{"precip":0,"temp":5.3,"tmax":10.4,"tmin":-0.5,"sun":6.9},
@@ -11298,7 +11298,8 @@ window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["1335"]={"block"
 "2026-12-04":{"precip":0,"temp":10.5,"tmax":15.7,"tmin":5.9,"sun":9.2},
 "2026-12-05":{"precip":0,"temp":11.1,"tmax":18.4,"tmin":4.5,"sun":8.7},
 "2026-12-06":{"precip":12,"temp":15.4,"tmax":18.3,"tmin":11.5,"sun":0},
-"2026-12-07":{"precip":12.5,"temp":14.5,"tmax":16.8,"tmin":13,"sun":0}
+"2026-12-07":{"precip":12.5,"temp":14.5,"tmax":16.8,"tmin":13,"sun":0},
+"2026-12-08":{"precip":10,"temp":17,"tmax":22.1,"tmin":13,"sun":7.8}
 },
 "normals":{
 "01-01":{"precip":1.7,"temp":5.2,"tmax":10.4,"tmin":0.9,"sun":7},
