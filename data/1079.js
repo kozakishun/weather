@@ -1,4 +1,4 @@
-window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["1079"]={"block":"1079","label":"酸ケ湯","generatedAt":"2026-12-09T08:13:20.209Z",
+window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["1079"]={"block":"1079","label":"酸ケ湯","generatedAt":"2026-12-10T11:47:32.888Z",
 "records":{
 "1996-01-01":{"precip":6,"temp":-11,"tmax":-6.1,"tmin":-13.4,"sun":0},
 "1996-01-02":{"precip":0,"temp":-8.6,"tmax":-6.5,"tmin":-10.9,"sun":4.5},
@@ -11282,7 +11282,8 @@ window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["1079"]={"block"
 "2026-12-05":{"precip":6.5,"temp":-0.7,"tmax":1.6,"tmin":-2.7,"sun":0.5},
 "2026-12-06":{"precip":1,"temp":1.6,"tmax":5.7,"tmin":-1.5,"sun":1},
 "2026-12-07":{"precip":0,"temp":-0.1,"tmax":1.5,"tmin":-1.3,"sun":3},
-"2026-12-08":{"precip":13,"temp":1.4,"tmax":4,"tmin":-0.4,"sun":0}
+"2026-12-08":{"precip":13,"temp":1.4,"tmax":4,"tmin":-0.4,"sun":0},
+"2026-12-09":{"precip":3.5,"temp":-3.3,"tmax":-0.3,"tmin":-5.7,"sun":0}
 },
 "normals":{
 "01-01":{"precip":4.8,"temp":-6.6,"tmax":-4.2,"tmin":-9.1,"sun":0.4},
