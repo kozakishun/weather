@@ -1,13 +1,22 @@
-# 気象庁から気象データを取得して stations.js と data/ を更新する（毎日 9:00 JST ごろ）
+# 気象庁から気象データを取得して stations.js と data/ を更新する（毎日 朝7時台〜昼ごろに最大3回）
 name: 気象データ更新
 
 on:
   schedule:
-    - cron: "0 0 * * *"   # 毎日 0:00 UTC = 9:00 日本時間
-  workflow_dispatch:
+    # GitHubの定期実行は「ちょうど0分」が混雑して何時間も遅れるため、半端な分にずらして3回仕掛ける
+    # （データが増えていなければ何も保存しないので、重なっても問題なし）
+    - cron: "23 22 * * *"   # 7:23 日本時間
+    - cron: "47 0 * * *"    # 9:47 日本時間
+    - cron: "17 3 * * *"    # 12:17 日本時間
+  workflow_dispatch:         # 「Run workflow」ボタンで手動実行もできる
 
 permissions:
   contents: write
+
+# 2回分が同時に動かないよう、前の回が終わるまで次の回は待つ
+concurrency:
+  group: weather-update
+  cancel-in-progress: false
 
 jobs:
   update:
