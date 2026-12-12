@@ -1,4 +1,4 @@
-window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0348"]={"block":"0348","label":"田代（群馬県）","generatedAt":"2026-12-11T19:48:42.319Z",
+window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0348"]={"block":"0348","label":"田代（群馬県）","generatedAt":"2026-12-12T11:53:31.326Z",
 "records":{
 "1996-01-01":{"precip":0,"temp":-4.9,"tmax":-1.3,"tmin":-9.5,"sun":5.3},
 "1996-01-02":{"precip":0,"temp":-5.9,"tmax":1.5,"tmin":-10.1,"sun":6.9},
