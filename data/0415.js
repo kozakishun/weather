@@ -1,4 +1,4 @@
-window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0415"]={"block":"0415","label":"野辺山","generatedAt":"2026-12-14T19:35:02.370Z",
+window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0415"]={"block":"0415","label":"野辺山","generatedAt":"2026-12-15T16:05:11.632Z",
 "records":{
 "1996-01-01":{"precip":0,"temp":-4.3,"tmax":-0.2,"tmin":-9.3,"sun":8.3},
 "1996-01-02":{"precip":0,"temp":-4.8,"tmax":2,"tmin":-12.6,"sun":8.5},
@@ -11305,7 +11305,8 @@ window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0415"]={"block"
 "2026-12-11":{"precip":2,"temp":5.2,"tmax":12.3,"tmin":0.8,"sun":7.5},
 "2026-12-12":{"precip":0,"temp":3.9,"tmax":10.3,"tmin":-3.3,"sun":6.8},
 "2026-12-13":{"precip":0,"temp":2.7,"tmax":7.9,"tmin":-3.9,"sun":2.3},
-"2026-12-14":{"precip":12,"temp":2.2,"tmax":5.6,"tmin":-0.8,"sun":0}
+"2026-12-14":{"precip":12,"temp":2.2,"tmax":5.6,"tmin":-0.8,"sun":0},
+"2026-12-15":{"precip":0,"temp":-1.6,"tmax":0.2,"tmin":-2.5,"sun":1.1}
 },
 "normals":{
 "01-01":{"precip":1.1,"temp":-4.3,"tmax":1.2,"tmin":-11.1,"sun":5.8},
