@@ -1,4 +1,4 @@
-window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0415"]={"block":"0415","label":"野辺山","generatedAt":"2026-12-26T06:40:33.405Z",
+window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0415"]={"block":"0415","label":"野辺山","generatedAt":"2026-12-26T10:15:36.273Z",
 "records":{
 "1996-01-01":{"precip":0,"temp":-4.3,"tmax":-0.2,"tmin":-9.3,"sun":8.3},
 "1996-01-02":{"precip":0,"temp":-4.8,"tmax":2,"tmin":-12.6,"sun":8.5},
