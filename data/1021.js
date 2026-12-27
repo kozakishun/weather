@@ -1,4 +1,4 @@
-window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["1021"]={"block":"1021","label":"伊勢崎","generatedAt":"2026-12-26T10:15:19.278Z",
+window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["1021"]={"block":"1021","label":"伊勢崎","generatedAt":"2026-12-27T01:40:38.774Z",
 "records":{
 "1996-01-01":{"precip":0,"temp":4.9,"tmax":7.6,"tmin":2.2,"sun":6.4},
 "1996-01-02":{"precip":0,"temp":2.9,"tmax":8.6,"tmin":-1.6,"sun":6.6},
@@ -11310,7 +11310,8 @@ window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["1021"]={"block"
 "2026-12-22":{"precip":0,"temp":3.9,"tmax":10.6,"tmin":-1.9,"sun":9.1},
 "2026-12-23":{"precip":0,"temp":5.2,"tmax":9.8,"tmin":0.3,"sun":2.1},
 "2026-12-24":{"precip":6,"temp":9.7,"tmax":15.9,"tmin":4.9,"sun":8.6},
-"2026-12-25":{"precip":7,"temp":4.6,"tmax":7.5,"tmin":2.1,"sun":0}
+"2026-12-25":{"precip":7,"temp":4.6,"tmax":7.5,"tmin":2.1,"sun":0},
+"2026-12-26":{"precip":0,"temp":4,"tmax":8.3,"tmin":-0.5,"sun":5.8}
 },
 "normals":{
 "01-01":{"precip":0.5,"temp":4.5,"tmax":10,"tmin":-0.3,"sun":7.2},
