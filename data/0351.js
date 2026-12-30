@@ -1,4 +1,4 @@
-window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0351"]={"block":"0351","label":"桐生","generatedAt":"2026-12-29T11:17:10.553Z",
+window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0351"]={"block":"0351","label":"桐生","generatedAt":"2026-12-30T02:46:57.835Z",
 "records":{
 "1996-01-01":{"precip":0,"temp":4.9,"tmax":8,"tmin":1.6,"sun":8.8},
 "1996-01-02":{"precip":0,"temp":2,"tmax":7.6,"tmin":-3.7,"sun":8.8},
@@ -11319,7 +11319,8 @@ window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0351"]={"block"
 "2026-12-25":{"precip":10,"temp":4.9,"tmax":6.1,"tmin":3.6,"sun":0},
 "2026-12-26":{"precip":0,"temp":3.5,"tmax":7.1,"tmin":-2.3,"sun":7.6},
 "2026-12-27":{"precip":0,"temp":0.6,"tmax":7.6,"tmin":-4.1,"sun":8.9},
-"2026-12-28":{"precip":0,"temp":2,"tmax":10.7,"tmin":-4.3,"sun":9.1}
+"2026-12-28":{"precip":0,"temp":2,"tmax":10.7,"tmin":-4.3,"sun":9.1},
+"2026-12-29":{"precip":0,"temp":4,"tmax":13.5,"tmin":-2.2,"sun":6.8}
 },
 "normals":{
 "01-01":{"precip":0.7,"temp":4,"tmax":9.7,"tmin":-1.3,"sun":7.3},

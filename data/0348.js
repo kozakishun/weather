@@ -1,4 +1,4 @@
-window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0348"]={"block":"0348","label":"田代（群馬県）","generatedAt":"2026-12-29T11:17:17.570Z",
+window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0348"]={"block":"0348","label":"田代（群馬県）","generatedAt":"2026-12-30T02:47:05.065Z",
 "records":{
 "1996-01-01":{"precip":0,"temp":-4.9,"tmax":-1.3,"tmin":-9.5,"sun":5.3},
 "1996-01-02":{"precip":0,"temp":-5.9,"tmax":1.5,"tmin":-10.1,"sun":6.9},
@@ -11316,7 +11316,8 @@ window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0348"]={"block"
 "2026-12-25":{"precip":19.5,"temp":0.5,"tmax":5.8,"tmin":-4.4,"sun":0},
 "2026-12-26":{"precip":0,"temp":-6.9,"tmax":2.3,"tmin":-13.3,"sun":2.4},
 "2026-12-27":{"precip":0,"temp":-6.5,"tmax":-3.8,"tmin":-12.7,"sun":0.9},
-"2026-12-28":{"precip":0,"temp":-4.1,"tmax":-0.2,"tmin":-10.2,"sun":5.7}
+"2026-12-28":{"precip":0,"temp":-4.1,"tmax":-0.2,"tmin":-10.2,"sun":5.7},
+"2026-12-29":{"precip":0,"temp":-2,"tmax":0.4,"tmin":-4.8,"sun":0.4}
 },
 "normals":{
 "01-01":{"precip":1.4,"temp":-3.7,"tmax":0.4,"tmin":-8,"sun":4.1},
