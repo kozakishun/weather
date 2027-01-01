@@ -1,4 +1,4 @@
-window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0922"]={"block":"0922","label":"口之津","generatedAt":"2027-01-01T07:39:49.259Z",
+window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0922"]={"block":"0922","label":"口之津","generatedAt":"2027-01-01T11:22:38.350Z",
 "records":{
 "1996-01-01":{"precip":0,"temp":7.8,"tmax":11.5,"tmin":3.1,"sun":9.2},
 "1996-01-02":{"precip":0,"temp":7,"tmax":11.8,"tmin":0,"sun":8.3},

@@ -1,4 +1,4 @@
-window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["47653"]={"block":"47653","label":"伊良湖","generatedAt":"2027-01-01T07:39:52.761Z",
+window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["47653"]={"block":"47653","label":"伊良湖","generatedAt":"2027-01-01T11:22:41.959Z",
 "records":{
 "1996-01-01":{"precip":0,"temp":6.4,"tmax":9.2,"tmin":3.8,"sun":5.6},
 "1996-01-02":{"precip":0,"temp":4.1,"tmax":9,"tmin":1.4,"sun":5.2},
