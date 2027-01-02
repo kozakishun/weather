@@ -1,4 +1,4 @@
-window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["47653"]={"block":"47653","label":"伊良湖","generatedAt":"2027-01-01T11:22:41.959Z",
+window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["47653"]={"block":"47653","label":"伊良湖","generatedAt":"2027-01-02T02:45:28.845Z",
 "records":{
 "1996-01-01":{"precip":0,"temp":6.4,"tmax":9.2,"tmin":3.8,"sun":5.6},
 "1996-01-02":{"precip":0,"temp":4.1,"tmax":9,"tmin":1.4,"sun":5.2},
@@ -11321,7 +11321,8 @@ window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["47653"]={"block
 "2026-12-28":{"precip":0,"temp":6.2,"tmax":9.6,"tmin":1.9,"sun":7.8},
 "2026-12-29":{"precip":0,"temp":8.8,"tmax":11.7,"tmin":6.2,"sun":6.8},
 "2026-12-30":{"precip":0,"temp":7.2,"tmax":10.4,"tmin":4.5,"sun":8.9},
-"2026-12-31":{"precip":1.5,"temp":7.1,"tmax":8.5,"tmin":5.5,"sun":0.2}
+"2026-12-31":{"precip":1.5,"temp":7.1,"tmax":8.5,"tmin":5.5,"sun":0.2},
+"2027-01-01":{"precip":0,"temp":7.3,"tmax":12.4,"tmin":2.1,"sun":4.1}
 },
 "normals":{
 "01-01":{"precip":1.5,"temp":6.7,"tmax":10.1,"tmin":3.4,"sun":5.9},
