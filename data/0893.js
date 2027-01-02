@@ -1,4 +1,4 @@
-window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0893"]={"block":"0893","label":"指宿","generatedAt":"2027-01-02T07:09:18.553Z",
+window.WEATHER_DATA=window.WEATHER_DATA||{};window.WEATHER_DATA["0893"]={"block":"0893","label":"指宿","generatedAt":"2027-01-02T10:34:56.459Z",
 "records":{
 "1996-01-01":{"precip":0,"temp":9.9,"tmax":14,"tmin":5.8,"sun":7.7},
 "1996-01-02":{"precip":0,"temp":7.9,"tmax":13.5,"tmin":1.4,"sun":7.1},
